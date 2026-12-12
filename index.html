@@ -50,6 +50,8 @@
   #loading.hide { opacity:0; }
   #loading .t { font-size:22px; font-weight:800; color:var(--cy); text-shadow:0 0 14px rgba(39,243,255,.8); }
   #loading .s { opacity:.8; }
+  .vbig { font-size:clamp(22px,4vw,40px); font-weight:900; color:#0a1a22; background:var(--cy); padding:4px 16px; border-radius:8px; letter-spacing:.06em; }
+  #cineText .vbig { display:inline-block; margin-top:12px; font-size:clamp(16px,2.4vw,26px); }
   .spin { width:42px; height:42px; border:3px solid rgba(39,243,255,.2); border-top-color:var(--cy); border-radius:50%; animation:sp 0.9s linear infinite; }
   @keyframes sp { to { transform:rotate(360deg); } }
   /* cinematic letterbox */
@@ -89,17 +91,18 @@
 <body class="cine">
 <div id="cesiumContainer"></div>
 <div class="bar" id="barT"></div><div class="bar" id="barB"></div>
-<div id="cineText"><div class="c" id="cineCity"></div><div class="s" id="cineSub">Sky run · don't touch the street</div></div>
+<div id="cineText"><div class="c" id="cineCity"></div><div class="s" id="cineSub">Sky run · don't touch the street</div><div class="vbig">VERSION 5 · REAL FLIGHT</div></div>
 <button id="skip">Skip intro ▸</button>
 <div id="prompt">Press Space or tap to dive</div>
 
 <div id="topbar">
-  <span id="title">ROOFTOP RUNNER <small id="ver">v4 · sky run</small></span>
+  <span id="title">ROOFTOP RUNNER <small id="ver">v5 · real flight</small></span>
   <button class="city" data-city="tokyo">Tokyo</button>
   <button class="city" data-city="brisbane">Brisbane</button>
   <button class="city" data-city="berlin">Berlin</button>
   <span class="sep"></span>
   <button id="btnQuality">Mode: High</button>
+  <button id="btnPitch">Pitch: Sim</button>
   <button id="btnTouch">Touch UI</button>
   <button id="btnMute">Sound: On</button>
   <button id="btnRespawn">Restart [R]</button>
@@ -119,8 +122,10 @@
 </div>
 
 <div id="help">
-  <b>W</b> thrust &nbsp; <b>S</b> brake &nbsp; <b>A/D</b> turn<br>
-  <b>Space</b> climb &nbsp; <b>C</b> dive &nbsp; <b>Shift</b> boost<br>
+  <b>↑ / W</b> nose down &nbsp; <b>↓ / S</b> pull up<br>
+  <b>← → / A D</b> bank and turn<br>
+  <b>Space</b> jet thrust &nbsp; <b>Shift</b> boost &nbsp; <b>C</b> air brake<br>
+  Dive to gain speed; climb slowly or you stall.<br>
   <b>E</b> front flip &nbsp; <b>Q</b> back flip &nbsp; <b>F</b> barrel roll<br>
   Grab <b style="color:var(--gd)">orbs</b> for fuel and points. Rest on roofs and bridges; <b style="color:#ff8a80">never touch the street</b>.<br>
   Land fast for a roll or slide.<br>
@@ -131,18 +136,18 @@
   <button data-k="KeyE"><kbd>E</kbd>Front flip</button>
   <button data-k="KeyQ"><kbd>Q</kbd>Back flip</button>
   <button data-k="KeyF"><kbd>F</kbd>Barrel roll</button>
-  <button data-k="Space"><kbd>Space</kbd>Climb</button>
-  <button data-k="KeyC"><kbd>C</kbd>Dive</button>
+  <button data-k="Space"><kbd>Space</kbd>Thrust</button>
+  <button data-k="KeyC"><kbd>C</kbd>Air brake</button>
   <button data-k="ShiftLeft"><kbd>Shift</kbd>Boost</button>
 </div>
 
 <div id="touch">
-  <button class="tb" id="tU" data-k="KeyW">▲</button>
-  <button class="tb" id="tD" data-k="KeyS">▼</button>
+  <button class="tb" id="tU" data-k="KeyW">▲<br><small style="font-size:9px">DOWN</small></button>
+  <button class="tb" id="tD" data-k="KeyS">▼<br><small style="font-size:9px">UP</small></button>
   <button class="tb" id="tL" data-k="KeyA">◀</button>
   <button class="tb" id="tR" data-k="KeyD">▶</button>
-  <button class="tb" id="tJ" data-k="Space">JET<br>CLIMB</button>
-  <button class="tb tk" id="tC" data-k="KeyC">DIVE</button>
+  <button class="tb" id="tJ" data-k="Space">JET<br>THRUST</button>
+  <button class="tb tk" id="tC" data-k="KeyC">BRAKE</button>
   <button class="tb tk" id="tB" data-k="ShiftLeft">BOOST</button>
   <button class="tb tk" id="tE" data-k="KeyE">FLIP</button>
   <button class="tb tk" id="tQ" data-k="KeyQ">BACK</button>
@@ -158,7 +163,7 @@
 </div></div>
 
 <div id="msg"></div>
-<div id="loading"><div class="spin"></div><div class="t">Rooftop Runner · Sky Run</div><div class="s" id="loadText">Loading CesiumJS…</div></div>
+<div id="loading"><div class="spin"></div><div class="t">Rooftop Runner · Sky Run</div><div class="vbig">VERSION 5 · REAL FLIGHT</div><div class="s" id="loadText">Loading CesiumJS…</div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Cesium.js"></script>
 <script>
@@ -215,7 +220,7 @@ const P = {
   restRefill: 6, restCap: 30,
   landAGL: 7,                // surfaces at least this high above the terrain are roofs/bridges
   walk: 5.5, sprint: 9,
-  camDist: 13, camHeight: 1.6,
+  camDist: 8.5, camHeight: 1.6,
 };
 const R_EARTH = 6378137;
 
@@ -235,7 +240,7 @@ scene.fog.screenSpaceErrorFactor = 4;
 scene.highDynamicRange = false;
 scene.screenSpaceCameraController.enableInputs = false;
 scene.camera.frustum.near = 0.5;
-scene.camera.frustum.fov = Cesium.Math.toRadians(70);   // wider aerial view
+scene.camera.frustum.fov = Cesium.Math.toRadians(68);   // wider aerial view
 viewer.clock.shouldAnimate = false;
 const light = new Cesium.DirectionalLight({ direction: new Cesium.Cartesian3(0, 0, -1), intensity: 2.0 });
 scene.light = light;
@@ -418,7 +423,7 @@ function glbDataUri(bytes) {
 // ------------------------------------------------------------------ state
 const S = {
   mode: "loading",                         // loading | intro | ready | play | over
-  lon: 0, lat: 0, h: 0, v: 0, vz: 0, heading: 0, turn: 0,
+  lon: 0, lat: 0, h: 0, v: 0, vz: 0, heading: 0, turn: 0, pitch: 0, bank: 0, pitchRate: 0, rollRate: 0,
   grounded: true, fuel: 100, score: 0, orbsGot: 0, combo: 0, comboTimer: 0, best: 0,
   trick: null, runPhase: 0, thrusting: false, boosting: false,
   terrainH: undefined, streetH: undefined, spawn: null, city: null, agl: NaN, lastG: undefined,
@@ -671,7 +676,7 @@ async function spawnCity(key, withIntro = true) {
   camYaw = S.heading; camPitch = 0.3; camPos = C3.clone(scene.camera.position);
 }
 function resetRun() {
-  Object.assign(S, { lon: S.spawn.lon, lat: S.spawn.lat, h: S.spawn.h, heading: S.spawn.heading || 0, v: 0, vz: 0, turn: 0, grounded: true,
+  Object.assign(S, { lon: S.spawn.lon, lat: S.spawn.lat, h: S.spawn.h, heading: S.spawn.heading || 0, v: 0, vz: 0, turn: 0, pitch: 0, bank: 0, pitchRate: 0, rollRate: 0, grounded: true,
     fuel: 100, score: 0, orbsGot: 0, combo: 0, comboTimer: 0, trick: null, thrusting: false, boosting: false, runPhase: 0 });
   gCache = null; trailPts.length = 0; trail.show = false;
 }
@@ -679,7 +684,7 @@ function dive() {
   if (S.mode !== "ready") return;
   $("prompt").style.display = "none";
   document.body.classList.remove("cine");
-  S.mode = "play"; S.grounded = false; S.vz = 3.5; S.v = 16;
+  S.mode = "play"; takeOff(20, -0.35);
   startTrick("frontflip");
   sfx.leap(); flash("Go! Grab the orbs, never touch the street");
 }
@@ -720,36 +725,43 @@ function awardTrick(name) {
 }
 
 // ------------------------------------------------------------------ physics
+// Flight model: you fly where the body points. Pitch and bank have momentum,
+// banking turns you, climbing bleeds speed and diving builds it, and below
+// stall speed the nose drops. The jetpack idles to hold a cruise; Space adds thrust.
 const TRACKED = ["Space", "KeyE", "KeyQ", "KeyF"];
-let footstepTimer = 0, gFrame = 0;
+let footstepTimer = 0, gFrame = 0, pitchInvert = false;
+const F5 = {
+  g: 6, idle: 4.2, thrust: 10, boost: 13, dragK: 0.0087, brakeK: 0.03,
+  pitchRate: 1.1, rollRate: 2.2, maxBank: 1.15, maxPitch: 1.25, turnK: 1.25,
+  stall: 9, maxV: 60,
+  drainBase: 0.8, drainThrust: 4.5, drainBoost: 5,
+};
 function step(dt, now) {
   const pressed = (c) => keys[c] && !prevKeys[c];
   const edge = { jet: pressed("Space"), flip: pressed("KeyE"), back: pressed("KeyQ"), barrel: pressed("KeyF") };
   for (const k of TRACKED) prevKeys[k] = !!keys[k];
-  const W = keys.KeyW || keys.ArrowUp, Sb = keys.KeyS || keys.ArrowDown;
-  const A = keys.KeyA || keys.ArrowLeft, D = keys.KeyD || keys.ArrowRight;
-  const boost = keys.ShiftLeft || keys.ShiftRight, climb = keys.Space, diveK = keys.KeyC || keys.ControlLeft;
+  const Up = keys.KeyW || keys.ArrowUp, Dn = keys.KeyS || keys.ArrowDown;
+  const L = keys.KeyA || keys.ArrowLeft, Rt = keys.KeyD || keys.ArrowRight;
+  const boost = keys.ShiftLeft || keys.ShiftRight, thrustK = keys.Space, brake = keys.KeyC || keys.ControlLeft;
   const canJet = S.fuel > 0;
 
   if (S.trick) { S.trick.t += dt; if (S.trick.t >= S.trick.dur) { const n = S.trick.name; S.trick = null; awardTrick(n); } }
   if (S.comboTimer > 0) { S.comboTimer -= dt; if (S.comboTimer <= 0) S.combo = 0; }
 
-  const turnIn = (D ? 1 : 0) - (A ? 1 : 0);
-  S.turn += (turnIn * P.turnRate - S.turn) * Math.min(1, dt * 5);
-  S.heading += S.turn * dt;
-
   if (S.grounded) {
-    // resting on a roof or bridge: walk, recharge a little, take off with Space
+    // resting on a roof or bridge: walk with W/S, turn with A/D, Space to launch
+    S.pitch += (0 - S.pitch) * Math.min(1, dt * 6); S.bank += (0 - S.bank) * Math.min(1, dt * 6);
     if (S.fuel < P.restCap) S.fuel = Math.min(P.restCap, S.fuel + P.restRefill * dt);
+    S.heading += ((Rt ? 1 : 0) - (L ? 1 : 0)) * 2.2 * dt;
     const ground = S.trick && (S.trick.name === "roll" || S.trick.name === "slide");
-    const target = ground ? 0 : W ? (boost ? P.sprint : P.walk) : Sb ? -2.5 : 0;
+    const target = ground ? S.v * 0.97 : Up ? (boost ? P.sprint : P.walk) : Dn ? -2.5 : 0;
     S.v += (target - S.v) * Math.min(1, dt * (ground ? 1.2 : 8));
     const [nl, na] = offsetLL(S.lon, S.lat, Math.sin(S.heading) * S.v * dt, Math.cos(S.heading) * S.v * dt);
     const moving = Math.abs(S.v) > 0.05;
     const g = groundAt(moving ? nl : S.lon, moving ? na : S.lat, S.h);
     if (g === undefined) { if (moving) { S.lon = nl; S.lat = na; } }
     else if (g - S.h > 0.9) { S.v = 0; }
-    else if (S.h - g > 1.3) { if (moving) { S.lon = nl; S.lat = na; } S.grounded = false; S.vz = 0; }
+    else if (S.h - g > 1.3) { if (moving) { S.lon = nl; S.lat = na; } takeOff(Math.max(S.v, 8), -0.2); }
     else {
       if (moving) { S.lon = nl; S.lat = na; }
       S.h += (g - S.h) * Math.min(1, dt * 18);
@@ -759,64 +771,81 @@ function step(dt, now) {
       S.runPhase += dt * Math.abs(S.v) * 1.6;
       footstepTimer -= dt * Math.abs(S.v) / P.walk; if (footstepTimer <= 0) { sfx.step(); footstepTimer = 0.32; }
     } else S.runPhase *= Math.max(0, 1 - dt * 8);
-    S.thrusting = false;
-    if (edge.jet && !S.trick && canJet) { S.grounded = false; S.vz = 7.5; S.v = Math.max(S.v, 12); S.h += 0.05; sfx.leap(); }
-    else if (edge.jet && !canJet) flash("No fuel. Rest a moment to recharge");
+    S.thrusting = false; S.boosting = false;
+    if (edge.jet && !S.trick) { if (canJet) { takeOff(Math.max(S.v, 15), 0.45); sfx.leap(); } else flash("No fuel. Rest a moment to recharge"); }
     S.agl = g !== undefined ? g - baseH() : NaN;
     return;
   }
 
-  // ---- flight
+  // ---- flight controls (rates with momentum)
   if (!S.trick && (edge.flip || edge.back || edge.barrel)) startTrick(edge.flip ? "frontflip" : edge.back ? "backflip" : "barrel");
-  let acc = -P.drag * S.v;
-  if (W && canJet) acc += P.thrust;
-  if (Sb) acc -= P.brake;
-  S.boosting = boost && canJet;
-  if (S.boosting) acc += P.boost;
-  if (diveK && S.vz < -3) acc += 4;
-  S.v = Cesium.Math.clamp(S.v + acc * dt, 0, P.maxV);
-  let az = -P.g + P.g * P.lift * Math.min(1, S.v / P.liftSpeed);
-  const climbing = climb && canJet;
-  if (climbing) az += P.climb;
-  if (diveK) az -= P.dive;
-  S.vz = Cesium.Math.clamp((S.vz + az * dt) * Math.exp(-P.vzDamp * dt), -35, 18);
-  S.fuel = Math.max(0, S.fuel - (P.drainBase + (W && canJet ? P.drainW : 0) + (climbing ? P.drainClimb : 0) + (S.boosting ? P.drainBoost : 0)) * dt);
-  S.thrusting = climbing || S.boosting || (W && canJet);
+  let pIn = (Dn ? 1 : 0) - (Up ? 1 : 0);              // sim style: ↑ noses down, ↓ pulls up
+  if (pitchInvert) pIn = -pIn;
+  const rIn = (Rt ? 1 : 0) - (L ? 1 : 0);
+  S.pitchRate += (pIn * F5.pitchRate - S.pitchRate) * Math.min(1, dt * 4);
+  S.rollRate += (rIn * F5.rollRate - S.rollRate) * Math.min(1, dt * 5);
+  S.pitch += S.pitchRate * dt;
+  if (!pIn) S.pitch += (0 - S.pitch) * Math.min(1, dt * 0.35);         // gentle auto-level
+  S.bank += S.rollRate * dt;
+  if (!rIn) S.bank += (0 - S.bank) * Math.min(1, dt * 1.6);
+  S.bank = Cesium.Math.clamp(S.bank, -F5.maxBank, F5.maxBank);
+  // stall: too slow and the nose drops
+  if (S.v < F5.stall) S.pitch -= (F5.stall - S.v) * 0.12 * dt;
+  S.pitch = Cesium.Math.clamp(S.pitch, -F5.maxPitch, F5.maxPitch);
+  // banking turns you (faster when slow, like a real aircraft)
+  S.turn = F5.turnK * Math.sin(S.bank) * Cesium.Math.clamp(22 / Math.max(S.v, 8), 0.6, 1.8);
+  S.heading += S.turn * dt;
 
-  const [nl, na] = offsetLL(S.lon, S.lat, Math.sin(S.heading) * S.v * dt, Math.cos(S.heading) * S.v * dt);
+  // ---- speed: thrust − drag − gravity along the flight path
+  S.thrusting = thrustK && canJet; S.boosting = boost && canJet;
+  let T = canJet ? F5.idle : 0;
+  if (S.thrusting) T += F5.thrust;
+  if (S.boosting) T += F5.boost;
+  const k = F5.dragK + (brake ? F5.brakeK : 0);
+  S.v += (T - k * S.v * S.v - F5.g * Math.sin(S.pitch)) * dt;
+  S.v = Cesium.Math.clamp(S.v, 0, F5.maxV);
+  S.fuel = Math.max(0, S.fuel - (F5.drainBase + (S.thrusting ? F5.drainThrust : 0) + (S.boosting ? F5.drainBoost : 0)) * dt);
+  // velocity: along the nose, plus a sink that grows as you slow below cruise
+  const sink = Math.max(0, 14 - S.v) * 0.35;
+  const hv = S.v * Math.cos(S.pitch);
+  S.vz = S.v * Math.sin(S.pitch) - sink;
+
+  const [nl, na] = offsetLL(S.lon, S.lat, Math.sin(S.heading) * hv * dt, Math.cos(S.heading) * hv * dt);
   const nh = S.h + S.vz * dt;
-  // high above everything: sample the surface less often
   let g;
   if (S.lastG !== undefined && S.h - S.lastG > 35 && (++gFrame % 4)) g = undefined;
   else { g = groundAt(nl, na, S.h); S.lastG = g; }
   const base = baseH();
   if (g !== undefined && g > nh + 0.05) {
-    if (g - S.h <= 2.2) {                                   // at or just under a surface: land / ledge catch
+    if (g - S.h <= 2.2) {                                   // touching down on a surface
       S.lon = nl; S.lat = na;
       if (g - base < P.landAGL) return crash("Your boots touched the street");
       const caught = g - S.h > 0.6;
-      land(g); if (caught) { startTrick("ledge"); }
+      land(g, hv); if (caught) startTrick("ledge");
       return;
     }
-    // facade ahead: bounce off
-    S.v *= 0.15; S.h = nh; S.fuel = Math.max(0, S.fuel - 4);
-    S.heading += Math.PI * 0.15 * (Math.random() < 0.5 ? -1 : 1);
+    // flew into a facade: bounce off
+    S.v *= 0.3; S.h = nh; S.fuel = Math.max(0, S.fuel - 4);
+    S.heading += Math.PI * 0.65 * (Math.random() < 0.5 ? -1 : 1); S.pitch = 0.2; S.bank = 0;
     flash("Bonk! −4% fuel"); sfx.thud(0.5);
   } else { S.lon = nl; S.lat = na; S.h = nh; }
   S.agl = S.h - base;
   if (S.h < base + 1.2) return crash("You hit the street");
-  if (S.fuel <= 0 && !S.noFuelWarned) { S.noFuelWarned = true; flash("Out of fuel! Glide to a rooftop"); }
+  if (S.fuel <= 0 && !S.noFuelWarned) { S.noFuelWarned = true; flash("Out of fuel! Dive for speed and glide to a rooftop"); }
   if (S.fuel > 5) S.noFuelWarned = false;
 }
-function land(g) {
-  const impact = -S.vz, hs = S.v;
+function takeOff(v, pitch) {
+  S.grounded = false; S.v = v; S.pitch = pitch; S.pitchRate = 0; S.rollRate = 0; S.h += 0.1; S.lastG = undefined;
+}
+function land(g, hs) {
+  const impact = -S.vz;
   S.h = g; S.vz = 0; S.grounded = true; S.thrusting = false; S.boosting = false;
   if (S.trick && S.trick.name !== "ledge") {
     const prog = S.trick.t / S.trick.dur, n = S.trick.name; S.trick = null;
     if (prog > 0.72) awardTrick(n); else { flash("Sketchy landing!"); S.combo = 0; }
   }
   // parkour landings: fast → roll, medium → slide, slow → stick it
-  if (hs > 14 || impact > 9) { startTrick("roll"); S.v = hs * 0.5; }
+  if (hs > 16 || impact > 9) { startTrick("roll"); S.v = Math.min(hs, 20) * 0.5; }
   else if (hs > 6) { startTrick("slide"); S.v = hs * 0.8; }
   else { S.v = 0; if (S.combo === 0) flash("Clean landing"); }
   sfx.thud(Math.min(1, impact / 12) * 0.6);
@@ -826,6 +855,7 @@ function land(g) {
 const mtx = new M4(), rotTmp = new M3(), nodeMat = new M4(), tmpA = new C3(), tmpB = new C3();
 let camFrame = 0, camNeed = 0;
 const ease = (x) => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+const COM = [0, 0, 0.95];
 function pose(now) {
   const run = Math.sin(S.runPhase);
   const p = { rots: [], legL: run * 0.75, legR: -run * 0.75, armL: -run * 0.65, armR: run * 0.65, spread: 0 };
@@ -834,23 +864,39 @@ function pose(now) {
     return p;
   }
   if (!S.grounded) {
-    const pitch = 0.15 + Math.min(1.15, S.v / 32);           // superhero dive pose at speed
-    p.rots.push(["x", Cesium.Math.clamp(S.turn * 0.5, -0.7, 0.7), [0, 0, 0.95]]);
-    p.rots.push(["y", pitch, [0, 0, 0.95]]);
-    Object.assign(p, { legL: 0.1 + Math.sin(now * 0.005) * 0.06, legR: 0.25, armL: S.v > 20 ? -0.4 : 0.3, armR: S.v > 20 ? 0.2 : 0.3, spread: S.v > 20 ? 0 : 0.5 });
+    // flight attitude: nose pitch, then bank about the flight axis, then lie the body flat
+    p.rots.push(["y", -S.pitch, COM]);
+    p.rots.push(["x", S.bank, COM]);
+    if (S.trick) {
+      const k = Math.min(1, S.trick.t / S.trick.dur), e = ease(k);
+      if (S.trick.name === "frontflip") p.rots.push(["y", 2 * Math.PI * e, COM]);
+      if (S.trick.name === "backflip") p.rots.push(["y", -2 * Math.PI * e, COM]);
+      if (S.trick.name === "barrel") p.rots.push(["x", 2 * Math.PI * e, COM]);
+    }
+    p.rots.push(["y", Math.PI / 2 - 0.12, COM]);          // horizontal, belly down
+    const wobble = Math.sin(now * 0.004) * 0.05;
+    if (S.thrusting || S.boosting) {
+      // superhero: one fist forward, one arm tucked back, legs together
+      Object.assign(p, { armL: -2.95, armR: 0.15, legL: 0.06 + wobble, legR: 0.12 - wobble, spread: 0 });
+    } else {
+      // wingsuit glide: arms spread wide, legs slightly apart
+      Object.assign(p, { armL: -0.6, armR: -0.6, legL: 0.15 + wobble, legR: 0.15 - wobble, spread: 1.25 });
+    }
+    if (S.trick && S.trick.name !== "ledge") {
+      const tuck = Math.sin(Math.PI * Math.min(1, S.trick.t / S.trick.dur));
+      Object.assign(p, { legL: -1.4 * tuck, legR: -1.4 * tuck, armL: -1.2 * tuck, armR: -1.2 * tuck, spread: 0 });
+    }
+    return p;
   }
   if (!S.trick) return p;
   const k = Math.min(1, S.trick.t / S.trick.dur), e = ease(k), tuck = Math.sin(Math.PI * k);
   switch (S.trick.name) {
-    case "frontflip": p.rots.push(["y", 2 * Math.PI * e, [0, 0, 0.95]]); Object.assign(p, { legL: -1.5 * tuck, legR: -1.5 * tuck, armL: -1.2 * tuck, armR: -1.2 * tuck, spread: 0 }); break;
-    case "backflip":  p.rots.push(["y", -2 * Math.PI * e, [0, 0, 0.95]]); Object.assign(p, { legL: -1.4 * tuck, legR: -1.4 * tuck, armL: -2.6 * tuck, armR: -2.6 * tuck, spread: 0 }); break;
-    case "barrel":    p.rots.push(["x", 2 * Math.PI * e, [0, 0, 0.95]]); Object.assign(p, { spread: 1.4 * tuck, armL: 0, armR: 0 }); break;
-    case "roll":      p.rots.length = 0; p.rots.push(["y", 2 * Math.PI * e, [0, 0, 0.45]]); Object.assign(p, { legL: -1.8 * tuck, legR: -1.8 * tuck, armL: -1.4 * tuck, armR: -1.4 * tuck }); break;
+    case "roll": p.rots.push(["y", 2 * Math.PI * e, [0, 0, 0.45]]); Object.assign(p, { legL: -1.8 * tuck, legR: -1.8 * tuck, armL: -1.4 * tuck, armR: -1.4 * tuck }); break;
     case "slide": {
       const lean = Math.min(1, k * 6) * Math.min(1, (1 - k) * 5);
-      p.rots.length = 0; p.rots.push(["y", -1.15 * lean, [0, 0, 0]]); Object.assign(p, { legL: -0.15 * lean, legR: -0.7 * lean, armL: 0.9 * lean, armR: 0.5 * lean }); break;
+      p.rots.push(["y", -1.15 * lean, [0, 0, 0]]); Object.assign(p, { legL: -0.15 * lean, legR: -0.7 * lean, armL: 0.9 * lean, armR: 0.5 * lean }); break;
     }
-    case "ledge": p.rots.length = 0; p.rots.push(["y", 0.5 * tuck, [0, 0, 0]]); Object.assign(p, { legL: -1.2 * tuck, legR: -0.6 * tuck, armL: -2.4 * tuck, armR: -2.4 * tuck }); break;
+    case "ledge": p.rots.push(["y", 0.5 * tuck, [0, 0, 0]]); Object.assign(p, { legL: -1.2 * tuck, legR: -0.6 * tuck, armL: -2.4 * tuck, armR: -2.4 * tuck }); break;
   }
   return p;
 }
@@ -898,14 +944,21 @@ function updateRunner(dt, now) {
   if (trailPts.length >= 2) { trail.positions = trailPts.concat([mid]); trail.show = true; } else trail.show = false;
   return F;
 }
+// chase camera: sits behind the flight path, follows pitch a little, rolls with the bank
+let camRoll = 0, camPitchSm = 0;
 function updateCamera(F, dt, now) {
-  // follow the runner's heading unless the player orbited recently
-  if (now - lastDrag > 1500) camYaw += angDiff(camYaw, S.heading) * Math.min(1, dt * 2.5);
+  if (now - lastDrag > 1500) camYaw += angDiff(camYaw, S.heading) * Math.min(1, dt * 3);
+  const flying = !S.grounded && S.mode === "play";
+  camPitchSm += ((flying ? S.pitch * 0.55 : 0) - camPitchSm) * Math.min(1, dt * 3);
+  camRoll += ((flying ? S.bank * 0.45 : 0) - camRoll) * Math.min(1, dt * 3);
   const cyS = Math.sin(camYaw), cyC = Math.cos(camYaw);
-  const cf = comb(new C3(), C3.ZERO, F.n, cyC, F.e, cyS);
-  const dist = P.camDist * camZoom;
-  const target = comb(new C3(), F.p, F.u, P.camHeight);
-  const desired = comb(new C3(), target, cf, -Math.cos(camPitch) * dist, F.u, Math.sin(camPitch) * dist);
+  const cfH = comb(new C3(), C3.ZERO, F.n, cyC, F.e, cyS);
+  const cp = Math.cos(camPitchSm), sp = Math.sin(camPitchSm);
+  const cf = comb(new C3(), C3.ZERO, cfH, cp, F.u, sp);   // follow-direction incl. pitch
+  const dist = P.camDist * camZoom * (flying ? 1 + Math.min(0.35, S.v / 120) : 1);
+  const target = comb(new C3(), F.p, F.u, flying ? 0.9 : P.camHeight);
+  const elev = camPitch;
+  const desired = comb(new C3(), target, cf, -Math.cos(elev) * dist, F.u, Math.sin(elev) * dist);
   if (++camFrame % 3 === 0) {
     const c = Cesium.Cartographic.fromCartesian(desired);
     const g = sampleGround(c.longitude, c.latitude, c.height);
@@ -914,13 +967,19 @@ function updateCamera(F, dt, now) {
   if (camNeed > 8) C3.lerp(target, desired, 0.3, desired);
   else if (camNeed > 0) comb(desired, desired, F.u, camNeed);
   if (!camPos) camPos = C3.clone(desired);
-  else C3.lerp(camPos, desired, 1 - Math.exp(-dt * 6), camPos);
-  const look = comb(new C3(), target, cf, 6);
+  else C3.lerp(camPos, desired, 1 - Math.exp(-dt * (flying ? 7 : 6)), camPos);
+  const look = comb(new C3(), target, cf, 8);
   const dir = C3.normalize(C3.subtract(look, camPos, tmpA), new C3());
-  const rgt = C3.normalize(C3.cross(dir, F.u, tmpB), new C3());
-  const up = C3.cross(rgt, dir, new C3());
+  let rgt = C3.normalize(C3.cross(dir, F.u, tmpB), new C3());
+  let up = C3.cross(rgt, dir, new C3());
+  const cr = Math.cos(camRoll), sr = Math.sin(camRoll);
+  const up2 = comb(new C3(), C3.ZERO, up, cr, rgt, sr);
+  rgt = C3.normalize(C3.cross(dir, up2, new C3()), rgt);
   const cam = scene.camera;
-  cam.position = camPos; cam.direction = dir; cam.up = up; cam.right = rgt;
+  cam.position = camPos; cam.direction = dir; cam.up = up2; cam.right = rgt;
+  // speed-based field of view
+  const fov = Cesium.Math.toRadians(68 + (flying ? Math.min(20, S.v * 0.35) : 0));
+  cam.frustum.fov += (fov - cam.frustum.fov) * Math.min(1, dt * 3);
 }
 
 // ------------------------------------------------------------------ HUD
@@ -935,7 +994,7 @@ function updateHUD(dt) {
   $("fuel").style.width = S.fuel.toFixed(0) + "%";
   $("fuel").classList.toggle("low", S.fuel < 20);
   $("hAgl").textContent = isFinite(S.agl) && baseH() > -1e8 ? S.agl.toFixed(0) + " m" : "–";
-  $("hSpd").textContent = Math.round(Math.hypot(S.v, S.vz) * 3.6) + " km/h";
+  $("hSpd").textContent = Math.round(S.v * 3.6) + " km/h";
   if (nearest) {
     $("arrow").style.transform = "rotate(" + angDiff(S.heading, nearest.bearing) + "rad)";
     $("hNear").textContent = "Orb " + Math.round(nearest.d) + " m";
@@ -944,7 +1003,7 @@ function updateHUD(dt) {
   const warn = (S.mode === "play" && !S.grounded && isFinite(S.agl) && S.agl < 15) || S.fuel < 15;
   st.textContent = S.mode === "over" ? "CRASHED" : S.mode !== "play" ? "ON THE LEDGE"
     : S.trick ? TRICKS[S.trick.name].label.toUpperCase()
-    : S.grounded ? "RESTING ON ROOF" : warn && S.agl < 15 ? "PULL UP!" : S.boosting ? "BOOST" : S.thrusting ? "JET" : "GLIDING";
+    : S.grounded ? "RESTING ON ROOF" : warn && S.agl < 15 ? "PULL UP!" : S.boosting ? "BOOST" : S.thrusting ? "JET THRUST" : S.v < F5.stall + 2 ? "STALL! DIVE" : "FLYING";
   st.classList.toggle("warn", warn);
   if (fpsAcc > 0.5) {
     const fps = fpsN / fpsAcc; $("hFps").textContent = Math.round(fps); fpsAcc = 0; fpsN = 0;
@@ -959,7 +1018,7 @@ viewer.clock.onTick.addEventListener(() => {
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   if (S.mode === "loading") return;
   if (S.mode === "play") { step(dt, now); refreshTerrain(now); topUpOrbs(now, false); }
-  if (S.mode === "ready" && (keys.Space || keys.KeyW)) dive();
+  if (S.mode === "ready" && (keys.Space || keys.KeyW || keys.ArrowUp)) dive();
   const F = updateRunner(dt, now);
   if (S.mode !== "intro") updateCamera(F, dt, now);
   nearest = updateOrbs(now);
@@ -968,7 +1027,7 @@ viewer.clock.onTick.addEventListener(() => {
   dusk.enabled = duskAmt > 0.01;
   light.direction = C3.normalize(comb(new C3(), C3.ZERO, scene.camera.direction, 1, F.u, -0.6, scene.camera.right, 0.3), new C3());
   updateHUD(dt);
-  sfx.update(S.mode === "play" ? (S.boosting ? 1 : S.thrusting ? 0.7 : 0.12) : 0);
+  sfx.update(S.mode === "play" && !S.grounded ? (S.boosting ? 1 : S.thrusting ? 0.7 : 0.1 + Math.min(0.25, S.v / 200)) : 0);
 });
 
 // ------------------------------------------------------------------ input
@@ -1038,6 +1097,8 @@ function skip() { skipIntro = true; scene.camera.cancelFlight(); }
 $("skip").onclick = skip;
 $("prompt").onclick = () => { sfx.unlock(); dive(); };
 $("btnAgain").onclick = () => { sfx.unlock(); restart(); };
+$("btnPitch").onclick = () => { pitchInvert = !pitchInvert; $("btnPitch").textContent = "Pitch: " + (pitchInvert ? "Arcade" : "Sim"); $("btnPitch").classList.toggle("on", pitchInvert); try { localStorage.setItem("rr-pitch", pitchInvert ? "1" : "0"); } catch (e) {} sfx.unlock(); sfx.blip(700); };
+try { if (localStorage.getItem("rr-pitch") === "1") { pitchInvert = true; $("btnPitch").textContent = "Pitch: Arcade"; $("btnPitch").classList.add("on"); } } catch (e) {}
 $("btnTouch").onclick = () => { touchUI = !touchUI; setTouchUI(touchUI); sfx.unlock(); sfx.blip(880); };
 $("btnQuality").onclick = () => { turbo = !turbo; applyQuality(); sfx.unlock(); sfx.blip(740); };
 $("btnRespawn").onclick = () => { sfx.unlock(); restart(); };
