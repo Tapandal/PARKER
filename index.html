@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Rooftop Runner</title>
-<meta name="claude:search" content="A third-person rooftop parkour game played on photorealistic 3D city tiles. Run across real skyscraper roofs with WASD and take long low-gravity jetpack leaps over streets. Includes a city switcher, telemetry HUD, touch controls and synthesized sound.">
+<title>Rooftop Runner: Sky Run</title>
+<meta name="claude:search" content="An aerial jetpack flight game over photorealistic 3D cities. Fly a glowing runner between skyscraper rooftops, bridges and rivers collecting fuel orbs, pull air stunts for style points, and never touch the street. Opens with a cinematic dusk flyover of the skyline.">
 <link href="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
 <style>
-  :root { --cy:#27f3ff; --or:#ff9a2e; --bg:rgba(6,14,22,.72); --ink:#e9fbff; }
+  :root { --cy:#27f3ff; --or:#ff9a2e; --gd:#ffd54a; --bg:rgba(6,14,22,.72); --ink:#e9fbff; }
   * { box-sizing:border-box; }
   html,body { margin:0; height:100%; overflow:hidden; background:#000; color:var(--ink);
     font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-user-select:none; user-select:none; }
@@ -18,99 +18,122 @@
   button:hover { border-color:var(--cy); }
   button.on { background:rgba(39,243,255,.22); border-color:var(--cy); color:#fff; }
   button:focus-visible { outline:2px solid var(--cy); outline-offset:2px; }
-  #topbar { position:fixed; top:8px; left:8px; right:8px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; z-index:10; pointer-events:none; }
+  #topbar { position:fixed; top:8px; left:8px; right:8px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; z-index:10; pointer-events:none; transition:opacity .5s; }
   #topbar > * { pointer-events:auto; }
   #topbar .sep { width:1px; height:26px; background:rgba(255,255,255,.2); margin:0 2px; }
-  #ver { font-size:11px; font-weight:700; color:#0a1a22; background:var(--cy); border-radius:4px; padding:1px 5px; margin-left:4px; text-shadow:none; vertical-align:middle; }
-  #tricks { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); z-index:11; display:flex; gap:6px; flex-wrap:wrap; justify-content:center; }
-  #tricks button { min-width:92px; }
-  #tricks kbd { display:inline-block; min-width:20px; padding:0 5px; margin-right:6px; border-radius:4px; background:var(--cy); color:#0a1a22; font:800 12px/18px system-ui,sans-serif; }
-  #tricks button.down { background:rgba(39,243,255,.4); }
-  body.touchmode #tricks { display:none; }
-  @media (max-width:1150px) { #help { bottom:84px; } }
   #title { font-weight:800; letter-spacing:.02em; color:var(--cy); padding:0 6px; text-shadow:0 0 10px rgba(39,243,255,.7); }
+  #ver { font-size:11px; font-weight:700; color:#0a1a22; background:var(--cy); border-radius:4px; padding:1px 5px; margin-left:4px; text-shadow:none; vertical-align:middle; }
   #hud { position:fixed; left:8px; top:64px; z-index:10; background:var(--bg); border:1px solid rgba(39,243,255,.3);
-    border-radius:10px; padding:10px 12px; min-width:210px; backdrop-filter:blur(6px); font-variant-numeric:tabular-nums; }
+    border-radius:10px; padding:10px 12px; min-width:215px; backdrop-filter:blur(6px); font-variant-numeric:tabular-nums; transition:opacity .5s; }
   #hud .row { display:flex; justify-content:space-between; gap:16px; }
   #hud .k { opacity:.7; }
   #hud .v { font-weight:700; }
-  #fuelbar { height:8px; border-radius:4px; background:rgba(255,255,255,.12); margin:6px 0 4px; overflow:hidden; }
-  #fuel { height:100%; width:100%; background:linear-gradient(90deg,var(--or),var(--cy)); box-shadow:0 0 10px var(--cy); }
+  #hScore { font-size:20px; color:var(--gd); }
+  #fuelbar { height:10px; border-radius:5px; background:rgba(255,255,255,.12); margin:4px 0 6px; overflow:hidden; }
+  #fuel { height:100%; width:100%; background:linear-gradient(90deg,var(--or),var(--cy)); box-shadow:0 0 10px var(--cy); transition:background .3s; }
+  #fuel.low { background:#ff4a3d; box-shadow:0 0 12px #ff4a3d; }
   #status { margin-top:6px; font-weight:800; text-align:center; padding:3px; border-radius:6px; background:rgba(39,243,255,.15); }
-  #status.air { background:rgba(255,154,46,.25); color:#ffd3a0; }
-  #help { position:fixed; right:8px; bottom:28px; z-index:10; background:var(--bg); border-radius:10px; padding:8px 12px;
-    font-size:13px; opacity:.85; max-width:260px; border:1px solid rgba(39,243,255,.2); }
+  #status.warn { background:rgba(255,74,61,.35); color:#ffd0cc; }
+  #compass { display:flex; align-items:center; gap:8px; margin-top:6px; }
+  #arrow { width:26px; height:26px; display:flex; align-items:center; justify-content:center; font-size:20px; color:var(--gd); transition:transform .1s linear; }
+  #help { position:fixed; right:8px; top:64px; z-index:10; background:var(--bg); border-radius:10px; padding:8px 12px;
+    font-size:13px; opacity:.88; max-width:250px; border:1px solid rgba(39,243,255,.2); transition:opacity .5s; }
   #help b { color:var(--cy); }
+  #tricks { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); z-index:11; display:flex; gap:6px; flex-wrap:wrap; justify-content:center; width:max-content; max-width:calc(100vw - 16px); transition:opacity .5s; }
+  #tricks button { min-width:84px; }
+  #tricks kbd { display:inline-block; min-width:20px; padding:0 5px; margin-right:6px; border-radius:4px; background:var(--cy); color:#0a1a22; font:800 12px/18px system-ui,sans-serif; }
+  #tricks button.down { background:rgba(39,243,255,.4); }
+  body.touchmode #tricks, body.touchmode #help { display:none; }
+  body.cine #hud, body.cine #help, body.cine #tricks, body.cine #topbar, body.cine #touch { opacity:0; pointer-events:none; }
   #loading { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px;
-    background:radial-gradient(circle at 50% 45%, rgba(4,30,44,.55), rgba(0,0,0,.85)); pointer-events:none; transition:opacity .4s; }
+    background:radial-gradient(circle at 50% 45%, rgba(4,30,44,.6), rgba(0,0,0,.92)); pointer-events:none; transition:opacity .6s; }
   #loading.hide { opacity:0; }
   #loading .t { font-size:22px; font-weight:800; color:var(--cy); text-shadow:0 0 14px rgba(39,243,255,.8); }
   #loading .s { opacity:.8; }
   .spin { width:42px; height:42px; border:3px solid rgba(39,243,255,.2); border-top-color:var(--cy); border-radius:50%; animation:sp 0.9s linear infinite; }
   @keyframes sp { to { transform:rotate(360deg); } }
-  #touch { position:fixed; inset:auto 0 0 0; height:0; z-index:12; display:none; }
-  #touch.show { display:block; }
-  .tb { position:fixed; width:64px; height:64px; border-radius:50%; font-size:22px; font-weight:800; display:flex; align-items:center; justify-content:center;
-    background:rgba(6,14,22,.55); border:2px solid rgba(39,243,255,.5); touch-action:none; padding:0; }
-  .tb.down { background:rgba(39,243,255,.35); }
-  #tU { left:84px; bottom:164px; } #tD { left:84px; bottom:24px; } #tL { left:14px; bottom:94px; } #tR { left:154px; bottom:94px; }
-  #tJ { right:22px; bottom:40px; width:104px; height:104px; font-size:15px; border-color:var(--or); color:#ffd3a0; }
-  #tJ.down { background:rgba(255,154,46,.45); }
-  .tk { width:56px; height:56px; font-size:12px; border-color:rgba(255,255,255,.5); }
-  #tE { right:136px; bottom:40px; } #tQ { right:142px; bottom:100px; } #tF { right:84px; bottom:154px; } #tC { right:22px; bottom:154px; }
-  #loading.peek { background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,0) 40%); justify-content:flex-start; padding-top:110px; }
-  #loading.peek .t { display:none; }
-  body.touchmode #help { display:none; }
+  /* cinematic letterbox */
+  .bar { position:fixed; left:0; right:0; height:0; background:#000; z-index:15; transition:height .9s ease; }
+  #barT { top:0; } #barB { bottom:0; }
+  body.cine .bar { height:11vh; }
+  #cineText { position:fixed; left:6vw; bottom:14vh; z-index:16; opacity:0; transition:opacity 1.2s; pointer-events:none; }
+  #cineText .c { font-size:clamp(34px,6vw,72px); font-weight:900; letter-spacing:.04em; line-height:1; color:#fff; text-shadow:0 0 24px rgba(39,243,255,.6); }
+  #cineText .s { font-size:clamp(14px,1.6vw,18px); color:var(--cy); margin-top:8px; }
+  #cineText.show { opacity:1; }
+  #skip { position:fixed; right:16px; bottom:calc(11vh + 12px); z-index:16; display:none; }
+  body.cine #skip { display:block; }
+  #prompt { position:fixed; left:50%; top:58%; transform:translateX(-50%); z-index:16; display:none; font-weight:800; font-size:20px;
+    padding:12px 22px; border-radius:12px; border:2px solid var(--cy); background:rgba(6,14,22,.65); animation:pulse 1.2s ease-in-out infinite; cursor:pointer; }
+  @keyframes pulse { 50% { box-shadow:0 0 26px rgba(39,243,255,.8); } }
+  #over { position:fixed; inset:0; z-index:18; display:none; align-items:center; justify-content:center; background:rgba(40,0,0,.45); }
+  #over .card { background:rgba(6,14,22,.92); border:1px solid rgba(255,74,61,.7); border-radius:14px; padding:22px 26px; min-width:280px; text-align:center; }
+  #over h2 { margin:0 0 4px; color:#ff8a80; font-size:26px; }
+  #over .big { font-size:40px; font-weight:900; color:var(--gd); margin:8px 0; }
+  #over button { margin-top:12px; font-size:16px; padding:10px 18px; }
   #msg { position:fixed; left:50%; top:22%; transform:translateX(-50%); z-index:11; font-size:20px; font-weight:800; color:#fff;
-    text-shadow:0 0 12px rgba(39,243,255,.9); opacity:0; transition:opacity .3s; pointer-events:none; text-align:center; }
-  @media (max-width:640px) { #hud { top:auto; bottom:auto; top:104px; min-width:170px; font-size:12px; padding:7px 9px; } #title { display:none; } button { padding:5px 8px; font-size:13px; } }
+    text-shadow:0 0 12px rgba(39,243,255,.9); opacity:0; transition:opacity .3s; pointer-events:none; text-align:center; white-space:pre; }
+  #touch { position:fixed; inset:auto 0 0 0; height:0; z-index:12; display:none; transition:opacity .5s; }
+  #touch.show { display:block; }
+  .tb { position:fixed; width:62px; height:62px; border-radius:50%; font-size:20px; font-weight:800; display:flex; align-items:center; justify-content:center;
+    background:rgba(6,14,22,.55); border:2px solid rgba(39,243,255,.5); touch-action:none; padding:0; line-height:1.05; text-align:center; }
+  .tb.down { background:rgba(39,243,255,.35); }
+  #tU { left:82px; bottom:160px; } #tD { left:82px; bottom:24px; } #tL { left:14px; bottom:92px; } #tR { left:150px; bottom:92px; }
+  #tJ { right:20px; bottom:30px; width:100px; height:100px; font-size:15px; border-color:var(--or); color:#ffd3a0; }
+  #tJ.down { background:rgba(255,154,46,.45); }
+  .tk { width:54px; height:54px; font-size:11px; border-color:rgba(255,255,255,.5); }
+  #tC { right:132px; bottom:30px; } #tB { right:138px; bottom:94px; } #tE { right:84px; bottom:146px; } #tQ { right:20px; bottom:146px; } #tF { right:148px; bottom:158px; }
+  @media (max-width:640px) { #hud { top:96px; min-width:165px; font-size:12px; padding:7px 9px; } #title { display:none; } button { padding:5px 8px; font-size:13px; } }
+  @media (max-width:1150px) { #help { display:none; } }
 </style>
 </head>
-<body>
+<body class="cine">
 <div id="cesiumContainer"></div>
+<div class="bar" id="barT"></div><div class="bar" id="barB"></div>
+<div id="cineText"><div class="c" id="cineCity"></div><div class="s" id="cineSub">Sky run · don't touch the street</div></div>
+<button id="skip">Skip intro ▸</button>
+<div id="prompt">Press Space or tap to dive</div>
 
 <div id="topbar">
-  <span id="title">ROOFTOP RUNNER <small id="ver">v3 · sharp</small></span>
+  <span id="title">ROOFTOP RUNNER <small id="ver">v4 · sky run</small></span>
   <button class="city" data-city="tokyo">Tokyo</button>
   <button class="city" data-city="brisbane">Brisbane</button>
   <button class="city" data-city="berlin">Berlin</button>
-  <button class="city" data-city="rajkot">Rajkot</button>
   <span class="sep"></span>
   <button id="btnQuality">Mode: High</button>
   <button id="btnTouch">Touch UI</button>
   <button id="btnMute">Sound: On</button>
-  <button id="btnRespawn">Respawn [R]</button>
+  <button id="btnRespawn">Restart [R]</button>
 </div>
 
 <div id="hud">
-  <div class="row"><span class="k">Altitude</span><span class="v" id="hAlt">–</span></div>
-  <div class="row"><span class="k">Speed</span><span class="v" id="hSpd">–</span></div>
-  <div class="row"><span class="k">Leaps</span><span class="v" id="hLeaps">0</span></div>
-  <div class="row"><span class="k">Roof clearance</span><span class="v" id="hClr">–</span></div>
+  <div class="row"><span class="k">Score</span><span class="v" id="hScore">0</span></div>
+  <div class="row"><span class="k">Combo</span><span class="v" id="hCombo">–</span></div>
+  <div class="row"><span class="k">Orbs</span><span class="v" id="hOrbs">0</span></div>
   <div class="row"><span class="k">Jet fuel</span><span class="v" id="hFuel">100%</span></div>
   <div id="fuelbar"><div id="fuel"></div></div>
-  <div class="row"><span class="k">Style</span><span class="v" id="hStyle">0</span></div>
-  <div class="row"><span class="k">Combo</span><span class="v" id="hCombo">–</span></div>
+  <div class="row"><span class="k">Above street</span><span class="v" id="hAgl">–</span></div>
+  <div class="row"><span class="k">Speed</span><span class="v" id="hSpd">–</span></div>
   <div class="row"><span class="k">FPS</span><span class="v" id="hFps">–</span></div>
+  <div id="compass"><span id="arrow">▲</span><span id="hNear">Nearest orb –</span></div>
   <div id="status">Loading…</div>
+</div>
+
+<div id="help">
+  <b>W</b> thrust &nbsp; <b>S</b> brake &nbsp; <b>A/D</b> turn<br>
+  <b>Space</b> climb &nbsp; <b>C</b> dive &nbsp; <b>Shift</b> boost<br>
+  <b>E</b> front flip &nbsp; <b>Q</b> back flip &nbsp; <b>F</b> barrel roll<br>
+  Grab <b style="color:var(--gd)">orbs</b> for fuel and points. Rest on roofs and bridges; <b style="color:#ff8a80">never touch the street</b>.<br>
+  Land fast for a roll or slide.<br>
+  <b>Drag</b> orbit · <b>wheel</b> or <b>+/−</b> zoom · <b>R</b> restart
 </div>
 
 <div id="tricks">
   <button data-k="KeyE"><kbd>E</kbd>Front flip</button>
   <button data-k="KeyQ"><kbd>Q</kbd>Back flip</button>
-  <button data-k="KeyF"><kbd>F</kbd>360 twist</button>
-  <button data-k="KeyC"><kbd>C</kbd>Slide / roll</button>
-  <button data-k="Space"><kbd>Space</kbd>Jet leap</button>
-</div>
-
-<div id="help">
-  <b>W A S D</b> run &nbsp; <b>Shift</b> sprint<br>
-  <b>Space</b> jet leap, hold to thrust<br>
-  <b>Drag</b> orbit camera, <b>wheel</b> zoom<br>
-  <b>E</b> front flip &nbsp; <b>Q</b> back flip<br>
-  <b>F</b> 360 twist &nbsp; <b>C</b> slide / roll<br>
-  Run at a low wall to <b>vault</b>, a tall one to <b>wall run</b> (Space kicks off)<br>
-  <b>R</b> respawn &nbsp; <b>T</b> Turbo/High
+  <button data-k="KeyF"><kbd>F</kbd>Barrel roll</button>
+  <button data-k="Space"><kbd>Space</kbd>Climb</button>
+  <button data-k="KeyC"><kbd>C</kbd>Dive</button>
+  <button data-k="ShiftLeft"><kbd>Shift</kbd>Boost</button>
 </div>
 
 <div id="touch">
@@ -118,15 +141,24 @@
   <button class="tb" id="tD" data-k="KeyS">▼</button>
   <button class="tb" id="tL" data-k="KeyA">◀</button>
   <button class="tb" id="tR" data-k="KeyD">▶</button>
-  <button class="tb" id="tJ" data-k="Space">JET<br>LEAP</button>
+  <button class="tb" id="tJ" data-k="Space">JET<br>CLIMB</button>
+  <button class="tb tk" id="tC" data-k="KeyC">DIVE</button>
+  <button class="tb tk" id="tB" data-k="ShiftLeft">BOOST</button>
   <button class="tb tk" id="tE" data-k="KeyE">FLIP</button>
   <button class="tb tk" id="tQ" data-k="KeyQ">BACK</button>
-  <button class="tb tk" id="tF" data-k="KeyF">SPIN</button>
-  <button class="tb tk" id="tC" data-k="KeyC">ROLL</button>
+  <button class="tb tk" id="tF" data-k="KeyF">ROLL</button>
 </div>
 
+<div id="over"><div class="card">
+  <h2 id="overTitle">Your boots touched the street</h2>
+  <div>Run over</div>
+  <div class="big" id="overScore">0</div>
+  <div id="overStats"></div>
+  <button id="btnAgain">Fly again</button>
+</div></div>
+
 <div id="msg"></div>
-<div id="loading"><div class="spin"></div><div class="t">Rooftop Runner</div><div class="s" id="loadText">Loading CesiumJS…</div></div>
+<div id="loading"><div class="spin"></div><div class="t">Rooftop Runner · Sky Run</div><div class="s" id="loadText">Loading CesiumJS…</div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Cesium.js"></script>
 <script>
@@ -142,23 +174,48 @@ const $ = (id) => document.getElementById(id);
 if (typeof Cesium === "undefined") { $("loadText").textContent = "Could not load CesiumJS from the CDN. Check your connection."; return; }
 Cesium.Ion.defaultAccessToken = CESIUM_ION_TOKEN;
 
-// ------------------------------------------------------------------ config
+// ------------------------------------------------------------------ cities
+// spots: hand-placed orbs on bridges / over water (kind: bridge | river | tower)
 const CITIES = {
-  tokyo:    { name: "Tokyo · Nishi-Shinjuku",            lat: 35.691265,   lon: 139.692605 },
-  brisbane: { name: "Brisbane · Skytower",               lat: -27.4717111, lon: 153.02861 },
-  berlin:   { name: "Berlin · Potsdamer Platz Kollhoff-Tower", lat: 52.508889, lon: 13.375 },
-  rajkot:   { name: "Rajkot · 150ft Ring Rd, Nana Mava", lat: 22.2743,     lon: 70.7646 },
+  tokyo: { name: "Tokyo", sub: "Nishi-Shinjuku", lat: 35.691265, lon: 139.692605, spots: [
+    { n: "Tokyo Metropolitan Govt. Bldg", lat: 35.68963, lon: 139.69171, k: "tower" },
+    { n: "Shinjuku Park Tower",           lat: 35.68563, lon: 139.69060, k: "tower" },
+    { n: "Mode Gakuen Cocoon Tower",      lat: 35.69163, lon: 139.69660, k: "tower" },
+    { n: "Shinjuku rail bridge",          lat: 35.68830, lon: 139.70040, k: "bridge" },
+    { n: "Shinjuku Central Park",         lat: 35.68970, lon: 139.68840, k: "river" },
+  ]},
+  brisbane: { name: "Brisbane", sub: "Skytower · Brisbane River", lat: -27.4717111, lon: 153.02861, spots: [
+    { n: "Story Bridge",     lat: -27.46375, lon: 153.03575, k: "bridge" },
+    { n: "Goodwill Bridge",  lat: -27.47930, lon: 153.02790, k: "bridge" },
+    { n: "Victoria Bridge",  lat: -27.47210, lon: 153.02000, k: "bridge" },
+    { n: "Kurilpa Bridge",   lat: -27.46970, lon: 153.01530, k: "bridge" },
+    { n: "River ferries · Eagle St", lat: -27.46800, lon: 153.03240, k: "river" },
+    { n: "River · Kangaroo Point",   lat: -27.47500, lon: 153.03280, k: "river" },
+  ]},
+  berlin: { name: "Berlin", sub: "Potsdamer Platz · Kollhoff-Tower", lat: 52.508889, lon: 13.375, spots: [
+    { n: "Potsdamer Brücke",          lat: 52.50455, lon: 13.36980, k: "bridge" },
+    { n: "Landwehr Canal boats",      lat: 52.50380, lon: 13.37480, k: "river" },
+    { n: "Sony Center roof",          lat: 52.50990, lon: 13.37330, k: "tower" },
+    { n: "Spree · Reichstag",         lat: 52.51930, lon: 13.37450, k: "river" },
+    { n: "Marschallbrücke",           lat: 52.51990, lon: 13.38090, k: "bridge" },
+  ]},
+};
+const KIND = {
+  roof:   { pts: 100, fuel: 28, color: "#27f3ff" },
+  tower:  { pts: 150, fuel: 32, color: "#27f3ff" },
+  bridge: { pts: 200, fuel: 40, color: "#ffd54a" },
+  river:  { pts: 250, fuel: 40, color: "#6dff8f" },
 };
 const P = {
-  walk: 6.5, sprint: 10.5, accel: 14,
-  gravity: 4.2,            // low gravity (m/s²)
-  leapUp: 9.2, leapFwd: 16, // initial leap impulse
-  thrustUp: 7.2, thrustFwd: 6, maxAirSpeed: 21,
-  fuelDrain: 0.38, fuelRecharge: 0.55,
-  airControl: 5,
-  stepUp: 0.9,             // max rise you can walk onto
-  edgeDrop: 1.3,           // drop that turns into a fall
-  camDist: 5.4, camRight: 0.75, camHeight: 1.55,
+  g: 4.2, lift: 0.88, liftSpeed: 24,
+  thrust: 9, brake: 12, boost: 16, drag: 0.12, maxV: 48,
+  climb: 9.5, dive: 9, vzDamp: 0.9,
+  turnRate: 1.3,
+  drainBase: 0.9, drainW: 1.6, drainClimb: 5, drainBoost: 5,
+  restRefill: 6, restCap: 30,
+  landAGL: 7,                // surfaces at least this high above the terrain are roofs/bridges
+  walk: 5.5, sprint: 9,
+  camDist: 13, camHeight: 1.6,
 };
 const R_EARTH = 6378137;
 
@@ -173,38 +230,50 @@ const viewer = new Cesium.Viewer("cesiumContainer", {
 const scene = viewer.scene;
 scene.postProcessStages.fxaa.enabled = false;
 viewer.shadows = false;
-scene.shadowMap && (scene.shadowMap.enabled = false);
 scene.fog.enabled = true;
-scene.fog.screenSpaceErrorFactor = 4;   // fog also coarsens distant tiles
-scene.skyAtmosphere.show = true;
+scene.fog.screenSpaceErrorFactor = 4;
 scene.highDynamicRange = false;
 scene.screenSpaceCameraController.enableInputs = false;
-scene.camera.frustum.near = 0.3;
+scene.camera.frustum.near = 0.5;
+scene.camera.frustum.fov = Cesium.Math.toRadians(70);   // wider aerial view
 viewer.clock.shouldAnimate = false;
-// Keep the runner lit regardless of local time: a light that follows the camera.
 const light = new Cesium.DirectionalLight({ direction: new Cesium.Cartesian3(0, 0, -1), intensity: 2.0 });
 scene.light = light;
+
+// dusk colour grade + vignette for the cinematic intro (fades out in play)
+let duskAmt = 1;
+const dusk = scene.postProcessStages.add(new Cesium.PostProcessStage({
+  fragmentShader: `
+    uniform sampler2D colorTexture; uniform float amount; in vec2 v_textureCoordinates;
+    void main() {
+      vec4 c = texture(colorTexture, v_textureCoordinates);
+      vec3 d = c.rgb * vec3(0.82, 0.7, 0.98);
+      d = mix(d, d * d * 1.7, 0.35);
+      d += vec3(0.06, 0.02, 0.0) * smoothstep(0.55, 0.0, v_textureCoordinates.y);
+      float vig = smoothstep(0.9, 0.3, distance(v_textureCoordinates, vec2(0.5)));
+      out_FragColor = vec4(mix(c.rgb, d * mix(0.45, 1.0, vig), amount), c.a);
+    }`,
+  uniforms: { amount: () => duskAmt },
+}));
 
 let tileset = null, tileQueue = 0;
 async function loadTiles() {
   $("loadText").textContent = "Streaming Google Photorealistic 3D Tiles…";
   tileset = await Cesium.createGooglePhotorealistic3DTileset(undefined, {
-    // Streaming tuned for a street-level camera: sharp nearby, cheaper far away.
     maximumScreenSpaceError: 8,
-    dynamicScreenSpaceError: true,          // lower detail toward the horizon
-    foveatedScreenSpaceError: true,         // edges of the screen load after the centre
-    foveatedConeSize: 0.5,                  // wide sharp cone in the middle of the screen
-    foveatedMinimumScreenSpaceErrorRelaxation: 0,
+    dynamicScreenSpaceError: true,
+    foveatedScreenSpaceError: true,
+    foveatedConeSize: 0.5,
     foveatedTimeDelay: 0.1,
-    skipLevelOfDetail: true,                // jump straight to the needed level
+    skipLevelOfDetail: true,
     baseScreenSpaceError: 1024,
     skipScreenSpaceErrorFactor: 16,
     skipLevels: 1,
     immediatelyLoadDesiredLevelOfDetail: false,
     loadSiblings: false,
-    preferLeaves: false,                    // show coarse tiles first, refine after
+    preferLeaves: false,
     cullRequestsWhileMoving: true,
-    cullRequestsWhileMovingMultiplier: 10,  // the follow camera is always moving; cull gently
+    cullRequestsWhileMovingMultiplier: 10,
     preloadWhenHidden: false,
     preloadFlightDestinations: true,
     cacheBytes: 1024 * 1024 * 1024,
@@ -214,14 +283,22 @@ async function loadTiles() {
   tileset.loadProgress.addEventListener((pending, processing) => { tileQueue = pending + processing; });
   scene.primitives.add(tileset);
 }
+// Cesium World Terrain: used only to tell roofs and bridges from the street
+let terrain = null;
+async function loadTerrain() {
+  try { terrain = await Cesium.CesiumTerrainProvider.fromIonAssetId(1); } catch (e) { console.warn("Terrain unavailable, falling back to street estimate", e); terrain = null; }
+}
+async function terrainHeights(cartos) {
+  if (!terrain) return null;
+  try { const r = await Cesium.sampleTerrainMostDetailed(terrain, cartos.map((c) => new Cesium.Cartographic(c.longitude, c.latitude, 0))); return r.map((c) => c.height); }
+  catch (e) { return null; }
+}
 
 // ------------------------------------------------------------------ quality toggle
 let turbo = isTouch;
 function applyQuality() {
-  // Tile detail stays high in both modes (blurry nearby tiles look worse than a softer image).
-  if (tileset) tileset.maximumScreenSpaceError = turbo ? 10 : 8;
   const dpr = window.devicePixelRatio || 1;
-  // Turbo: CSS-pixel resolution. High: native device pixels, capped at 1.5x.
+  if (tileset) tileset.maximumScreenSpaceError = turbo ? 10 : 8;
   viewer.useBrowserRecommendedResolution = turbo;
   viewer.resolutionScale = turbo ? 1 : Math.min(1, 1.5 / dpr);
   scene.msaaSamples = 1; // MSAA breaks model silhouettes, so keep it off
@@ -337,18 +414,18 @@ function glbDataUri(bytes) {
   return "data:model/gltf-binary;base64," + btoa(s);
 }
 
-// ------------------------------------------------------------------ player state
+
+// ------------------------------------------------------------------ state
 const S = {
-  lon: 0, lat: 0, h: 0,              // feet position (radians, ellipsoid metres)
-  ve: 0, vn: 0, vz: 0,               // velocity ENU (m/s)
-  heading: 0,                        // radians clockwise from north
-  grounded: true, fuel: 1, leaps: 0, clearance: 0, groundH: undefined,
-  airTime: 0, noGroundTime: 0, runPhase: 0, thrusting: false,
-  spawn: null, ready: false, frozen: false, city: null,
-  trick: null, wall: null, pendingAir: [], combo: 0, comboTimer: 0, style: 0, tricks: 0,
+  mode: "loading",                         // loading | intro | ready | play | over
+  lon: 0, lat: 0, h: 0, v: 0, vz: 0, heading: 0, turn: 0,
+  grounded: true, fuel: 100, score: 0, orbsGot: 0, combo: 0, comboTimer: 0, best: 0,
+  trick: null, runPhase: 0, thrusting: false, boosting: false,
+  terrainH: undefined, streetH: undefined, spawn: null, city: null, agl: NaN, lastG: undefined,
 };
-let camYaw = 0, camPitch = 0.28, camZoom = 1, camPos = null;
-const keys = Object.create(null);
+try { S.best = +localStorage.getItem("rr-best") || 0; } catch (e) {}
+let camYaw = 0, camPitch = 0.3, camZoom = 1, camPos = null, lastDrag = -1e9;
+const keys = Object.create(null), prevKeys = Object.create(null);
 
 // ------------------------------------------------------------------ runner visuals
 let runner = null, runnerReady = false;
@@ -376,7 +453,11 @@ const trail = trailColl.add({
   material: Cesium.Material.fromType("PolylineGlow", { color: Cesium.Color.fromCssColorString("#27f3ff").withAlpha(0.85), glowPower: 0.28, taperPower: 0.5 }),
 });
 const trailPts = [];
-const EXCLUDE = () => [runner, thrL, thrR, trail].filter(Boolean);
+// orbs
+const orbPts = scene.primitives.add(new Cesium.PointPrimitiveCollection());
+const orbBeams = scene.primitives.add(new Cesium.PolylineCollection());
+const orbs = [];
+const EXCLUDE = () => [runner, thrL, thrR, trail, orbPts, orbBeams, ...orbs.flatMap((o) => [o.pt, o.beam])].filter(Boolean);
 
 // ------------------------------------------------------------------ math helpers
 const C3 = Cesium.Cartesian3, M4 = Cesium.Matrix4, M3 = Cesium.Matrix3;
@@ -384,422 +465,412 @@ const tmpEnu = new M4();
 function frameAt(lon, lat, h) {
   const p = C3.fromRadians(lon, lat, h);
   Cesium.Transforms.eastNorthUpToFixedFrame(p, Cesium.Ellipsoid.WGS84, tmpEnu);
-  return {
-    p,
-    e: new C3(tmpEnu[0], tmpEnu[1], tmpEnu[2]),
-    n: new C3(tmpEnu[4], tmpEnu[5], tmpEnu[6]),
-    u: new C3(tmpEnu[8], tmpEnu[9], tmpEnu[10]),
-  };
+  return { p, e: new C3(tmpEnu[0], tmpEnu[1], tmpEnu[2]), n: new C3(tmpEnu[4], tmpEnu[5], tmpEnu[6]), u: new C3(tmpEnu[8], tmpEnu[9], tmpEnu[10]) };
 }
-function comb(out, base, ...terms) { // out = base + Σ vec*scale
+function comb(out, base, ...terms) {
   C3.clone(base, out);
   for (let i = 0; i < terms.length; i += 2) { const v = terms[i], s = terms[i + 1]; out.x += v.x * s; out.y += v.y * s; out.z += v.z * s; }
   return out;
 }
-function offsetLL(lon, lat, de, dn) {
-  return [lon + de / (R_EARTH * Math.cos(lat)), lat + dn / R_EARTH];
-}
+const offsetLL = (lon, lat, de, dn) => [lon + de / (R_EARTH * Math.cos(lat)), lat + dn / R_EARTH];
 function angDiff(a, b) { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; }
+function distM(lon1, lat1, lon2, lat2) { const dx = (lon2 - lon1) * R_EARTH * Math.cos(lat1), dy = (lat2 - lat1) * R_EARTH; return [Math.hypot(dx, dy), dx, dy]; }
 
-// ------------------------------------------------------------------ ground sampling
-let refined = null, refinePending = false, lastRefine = 0;
-// Each clampToHeight is an extra GPU pick pass, so reuse a sample taken
-// within 15 cm and 250 ms instead of re-sampling every frame.
+// ------------------------------------------------------------------ ground & terrain sampling
 let gCache = null;
 function groundAt(lon, lat, refH) {
   const t = performance.now();
-  if (gCache && t - gCache.t < 250) {
-    const dx = (lon - gCache.lon) * R_EARTH * Math.cos(lat), dy = (lat - gCache.lat) * R_EARTH;
-    if (dx * dx + dy * dy < 0.0225) return gCache.h;
-  }
+  if (gCache && t - gCache.t < 250) { const [d] = distM(gCache.lon, gCache.lat, lon, lat); if (d < 0.15) return gCache.h; }
   const h = sampleGround(lon, lat, refH);
   gCache = { lon, lat, h, t };
   return h;
 }
 function sampleGround(lon, lat, refH) {
-  const probe = C3.fromRadians(lon, lat, refH);
   let hit;
-  try { hit = scene.clampToHeight(probe, EXCLUDE(), 0.25); } catch (e) { hit = undefined; }
-  if (hit) return Cesium.Cartographic.fromCartesian(hit).height;
-  if (refined) {
-    const dx = (lon - refined.lon) * R_EARTH * Math.cos(lat), dy = (lat - refined.lat) * R_EARTH;
-    if (dx * dx + dy * dy < 9) return refined.h;
-  }
-  return undefined;
+  try { hit = scene.clampToHeight(C3.fromRadians(lon, lat, refH), EXCLUDE(), 0.3); } catch (e) { hit = undefined; }
+  return hit ? Cesium.Cartographic.fromCartesian(hit).height : undefined;
 }
-function refineGround(now) {
-  if (refinePending || now - lastRefine < 350 || !S.ready) return;
-  refinePending = true; lastRefine = now;
-  const lon = S.lon, lat = S.lat;
-  scene.clampToHeightMostDetailed([C3.fromRadians(lon, lat, S.h)], EXCLUDE(), 0.25).then((res) => {
-    if (res && res[0]) refined = { lon, lat, h: Cesium.Cartographic.fromCartesian(res[0]).height };
-  }).catch(() => {}).finally(() => { refinePending = false; });
+let terrPending = false, lastTerr = 0;
+function refreshTerrain(now) {
+  if (terrPending || now - lastTerr < 300) return;
+  terrPending = true; lastTerr = now;
+  terrainHeights([new Cesium.Cartographic(S.lon, S.lat)]).then((r) => { if (r && r[0] !== undefined) S.terrainH = r[0]; }).finally(() => { terrPending = false; });
+}
+// street reference: the higher of terrain and the street level found around the spawn
+// (so the river surface and the riverside roads count as "street" too)
+const baseH = () => Math.max(S.terrainH !== undefined ? S.terrainH : -1e9, S.streetH !== undefined ? S.streetH : -1e9);
+
+// ------------------------------------------------------------------ orbs
+function addOrb(lon, lat, h, kind, name) {
+  const pos = C3.fromRadians(lon, lat, h);
+  const col = Cesium.Color.fromCssColorString(KIND[kind].color);
+  const pt = orbPts.add({ position: pos, pixelSize: 20, color: col.withAlpha(0.95), outlineColor: Cesium.Color.WHITE.withAlpha(0.85), outlineWidth: 3,
+    scaleByDistance: new Cesium.NearFarScalar(40, 1.6, 2500, 0.45), disableDepthTestDistance: Number.POSITIVE_INFINITY });
+  const beam = orbBeams.add({ positions: [pos, C3.fromRadians(lon, lat, h + 90)], width: 7,
+    material: Cesium.Material.fromType("PolylineGlow", { color: col.withAlpha(0.55), glowPower: 0.3, taperPower: 0.2 }) });
+  orbs.push({ lon, lat, h, kind, name, pt, beam, phase: Math.random() * 6 });
+}
+function removeOrb(o) { orbPts.remove(o.pt); orbBeams.remove(o.beam); orbs.splice(orbs.indexOf(o), 1); }
+function clearOrbs() { while (orbs.length) removeOrb(orbs[0]); }
+async function placeSpotOrbs(city, my) {
+  const cartos = city.spots.map((s) => Cesium.Cartographic.fromDegrees(s.lon, s.lat));
+  let surf = null, terr = null;
+  try { [surf, terr] = await Promise.all([scene.sampleHeightMostDetailed(cartos.map((c) => c.clone()), EXCLUDE(), 0.5), terrainHeights(cartos)]); } catch (e) {}
+  if (my !== spawnToken) return;
+  city.spots.forEach((s, i) => {
+    const sh = surf && surf[i] ? surf[i].height : undefined;
+    const th = terr ? terr[i] : undefined;
+    let h = sh !== undefined ? sh + (s.k === "tower" ? 6 : 7) : (th !== undefined ? th + 15 : undefined);
+    if (h === undefined) return;
+    if (s.k === "river" && th !== undefined) h = Math.max(h, th + 10);   // hover above boats and water
+    addOrb(cartos[i].longitude, cartos[i].latitude, h, s.k, s.n);
+  });
+}
+// Auto-place orbs on tall rooftops ahead of the player, from tiles already on screen.
+let topUpBusy = false, lastTopUp = 0;
+function topUpOrbs(now, full) {
+  if (topUpBusy || now - lastTopUp < 1800) return;
+  const roofOrbs = orbs.filter((o) => o.kind === "roof").length;
+  if (roofOrbs >= 12) return;
+  lastTopUp = now; topUpBusy = true;
+  const cands = [];
+  for (let i = 0; i < 10; i++) {
+    const a = full ? Math.random() * 2 * Math.PI : S.heading + (Math.random() - 0.5) * 2.4;
+    const d = 120 + Math.random() * 420;
+    const [lo, la] = offsetLL(S.lon, S.lat, Math.sin(a) * d, Math.cos(a) * d);
+    let h;
+    try { h = scene.sampleHeight(new Cesium.Cartographic(lo, la), EXCLUDE(), 0.5); } catch (e) { h = undefined; }
+    if (h === undefined) continue;
+    if (orbs.some((o) => distM(o.lon, o.lat, lo, la)[0] < 70)) continue;
+    cands.push(new Cesium.Cartographic(lo, la, h));
+  }
+  if (!cands.length) { topUpBusy = false; return; }
+  const my = spawnToken;
+  terrainHeights(cands).then((th) => {
+    if (my !== spawnToken) return;
+    cands.forEach((c, i) => {
+      const base = th && th[i] !== undefined ? th[i] : S.streetH;
+      if (base === undefined || c.height - base < 22) return;      // only tall buildings
+      if (orbs.filter((o) => o.kind === "roof").length >= 12) return;
+      addOrb(c.longitude, c.latitude, c.height + 4, "roof");
+    });
+  }).finally(() => { topUpBusy = false; });
+}
+function updateOrbs(now) {
+  const t = now / 1000;
+  let near = null, nd = Infinity;
+  for (const o of orbs.slice()) {
+    const [d, dx, dy] = distM(S.lon, S.lat, o.lon, o.lat);
+    const dz = (S.h + 1) - o.h;
+    if (S.mode === "play" && Math.hypot(d, dz) < 7.5) { collect(o); continue; }
+    if (o.kind === "roof" && d > 1600) { removeOrb(o); continue; }
+    o.pt.pixelSize = 18 + Math.sin(t * 4 + o.phase) * 4;
+    if (d < nd) { nd = d; near = { o, dx, dy }; }
+  }
+  return near ? { d: nd, bearing: Math.atan2(near.dx, near.dy), o: near.o } : null;
+}
+function collect(o) {
+  const k = KIND[o.kind];
+  S.fuel = Math.min(100, S.fuel + k.fuel);
+  S.combo += 1; S.comboTimer = 4;
+  const pts = Math.round(k.pts * (1 + 0.5 * (S.combo - 1)));
+  S.score += pts; S.orbsGot++;
+  flash((o.name ? o.name + "\n" : "") + "+" + pts + "  ·  +" + k.fuel + "% fuel" + (S.combo > 1 ? "  ·  x" + S.combo : ""));
+  sfx.chime(o.kind);
+  removeOrb(o);
 }
 
-// ------------------------------------------------------------------ spawning
+// ------------------------------------------------------------------ spawning + cinematic intro
 let spawnToken = 0;
-async function spawnCity(key) {
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function waitTiles(maxMs, my, label) {
+  const t0 = performance.now(); let peak = 1;
+  while (performance.now() - t0 < maxMs) {
+    if (my !== spawnToken) return;
+    peak = Math.max(peak, tileQueue);
+    if (label) $("loadText").textContent = label + " " + (tileset && tileset.tilesLoaded ? 100 : Math.round(100 * (1 - tileQueue / peak))) + "%";
+    if (performance.now() - t0 > 600 && tileset && tileset.tilesLoaded) return;
+    await wait(120);
+  }
+}
+let skipIntro = false;
+function fly(center, heading, pitch, range, dur) {
+  return new Promise((res) => scene.camera.flyToBoundingSphere(new Cesium.BoundingSphere(center, 2), {
+    offset: new Cesium.HeadingPitchRange(heading, pitch, range), duration: skipIntro ? 0 : dur,
+    easingFunction: Cesium.EasingFunction.QUADRATIC_IN_OUT, complete: res, cancel: res,
+  }));
+}
+async function spawnCity(key, withIntro = true) {
   const city = CITIES[key]; const my = ++spawnToken;
-  S.ready = false; S.frozen = false; S.city = key;
-  document.querySelectorAll(".city").forEach(b => b.classList.toggle("on", b.dataset.city === key));
+  S.mode = "loading"; S.city = key; skipIntro = !withIntro;
+  document.querySelectorAll(".city").forEach((b) => b.classList.toggle("on", b.dataset.city === key));
+  $("over").style.display = "none"; $("prompt").style.display = "none";
+  document.body.classList.add("cine"); duskAmt = 1;
   showLoading(true, "Flying to " + city.name + "…");
   if (runner) runner.show = false;
   thrL.show = thrR.show = trail.show = false; trailPts.length = 0;
+  clearOrbs();
   const lon = Cesium.Math.toRadians(city.lon), lat = Cesium.Math.toRadians(city.lat);
   scene.camera.setView({ destination: C3.fromRadians(lon, lat, 450), orientation: { heading: 0, pitch: -Cesium.Math.PI_OVER_TWO + 0.01, roll: 0 } });
 
-  // Sample a small grid and pick the highest rooftop point.
+  // Highest rooftop point in a small grid, plus a wider ring to estimate street level.
   const N = 7, STEP = 6, pts = [];
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
     const [lo, la] = offsetLL(lon, lat, (i - (N - 1) / 2) * STEP, (j - (N - 1) / 2) * STEP);
     pts.push(C3.fromRadians(lo, la, 0));
   }
-  // a wider ring to find street level, so we know when the runner has fallen off the roofs
-  for (let i = 0; i < 12; i++) {
-    const a = i / 12 * 2 * Math.PI, [lo, la] = offsetLL(lon, lat, Math.sin(a) * 70, Math.cos(a) * 70);
-    pts.push(C3.fromRadians(lo, la, 0));
-  }
-  showLoading(true, "Scanning rooftops in " + city.name + "…");
+  for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * Math.PI, [lo, la] = offsetLL(lon, lat, Math.sin(a) * 70, Math.cos(a) * 70); pts.push(C3.fromRadians(lo, la, 0)); }
+  showLoading(true, "Scanning the skyline of " + city.name + "…");
   let results = null;
-  try {
-    results = await Promise.race([
-      scene.clampToHeightMostDetailed(pts, EXCLUDE(), 0.25),
-      new Promise((res) => setTimeout(() => res(null), 25000)),
-    ]);
-  } catch (e) { console.warn(e); }
+  try { results = await Promise.race([scene.clampToHeightMostDetailed(pts, EXCLUDE(), 0.25), wait(25000).then(() => null)]); } catch (e) { console.warn(e); }
   if (my !== spawnToken) return;
-  let best = null;
-  let low = Infinity;
+  let best = null, low = Infinity;
   if (results) results.forEach((r, i) => {
     if (!r) return; const c = Cesium.Cartographic.fromCartesian(r);
     low = Math.min(low, c.height);
     if (i < N * N && (!best || c.height > best.height)) best = c;
   });
-  if (!best) { best = new Cesium.Cartographic(lon, lat, 120); flash("Rooftop scan timed out, dropping in from above"); }
+  if (!best) { best = new Cesium.Cartographic(lon, lat, 150); flash("Skyline scan timed out"); }
   S.spawn = { lon: best.longitude, lat: best.latitude, h: best.height + 0.05 };
   S.streetH = low < best.height - 12 ? low : undefined;
-  resetPlayer();
-  camYaw = 0; camPitch = 0.28; camPos = null;
-  // Put the gameplay camera in place, then wait for the street-level tiles to stream in
-  // before dropping the runner in (with a progress readout, max ~12 s).
-  S.ready = true; S.frozen = true;
-  if (runner) runner.show = true;
-  $("loading").classList.add("peek");
-  const t0 = performance.now();
-  let peak = 1;
-  await new Promise((resolve) => {
-    const tick = () => {
-      if (my !== spawnToken) return resolve();
-      const waited = performance.now() - t0;
-      peak = Math.max(peak, tileQueue);
-      const pct = Math.round(100 * (1 - tileQueue / peak));
-      $("loadText").textContent = "Loading " + city.name + " in detail… " + (tileset && tileset.tilesLoaded ? 100 : pct) + "%";
-      if ((waited > 700 && tileset && tileset.tilesLoaded) || waited > 12000) return resolve();
-      setTimeout(tick, 120);
-    };
-    tick();
-  });
+  const th = await terrainHeights([best]);
   if (my !== spawnToken) return;
-  $("loading").classList.remove("peek");
-  S.frozen = false;
-  showLoading(false);
-  flash(city.name);
-  sfx.blip(660);
-}
-function resetPlayer() {
-  Object.assign(S, { lon: S.spawn.lon, lat: S.spawn.lat, h: S.spawn.h, ve: 0, vn: 0, vz: 0, grounded: true, fuel: 1, airTime: 0, noGroundTime: 0, thrusting: false, trick: null, wall: null, pendingAir: [], combo: 0 });
-  refined = { lon: S.spawn.lon, lat: S.spawn.lat, h: S.spawn.h - 0.05 };
-  S.lastRoof = { ...S.spawn }; S.rescueT = 0; gCache = null;
-  trailPts.length = 0; trail.show = false;
-}
-function respawn() { if (!S.spawn) return; resetPlayer(); camPos = null; flash("Respawned"); sfx.blip(520); }
+  S.terrainH = th ? th[0] : undefined;
+  // face the first bridge / river spot
+  const s0 = city.spots.find((s) => s.k !== "tower") || city.spots[0];
+  const [, dx, dy] = distM(best.longitude, best.latitude, Cesium.Math.toRadians(s0.lon), Cesium.Math.toRadians(s0.lat));
+  S.spawn.heading = Math.atan2(dx, dy);
+  resetRun();
+  placeSpotOrbs(city, my);
 
-// ------------------------------------------------------------------ parkour tricks
-// Each trick is a timed, procedural body animation plus a physics effect.
+  // --- cinematic: wide dusk flyover → orbit → settle behind the runner on the ledge
+  const center = C3.fromRadians(S.spawn.lon, S.spawn.lat, S.spawn.h + 1);
+  S.mode = "intro";
+  if (runner) runner.show = true;
+  $("cineCity").textContent = city.name.toUpperCase();
+  $("cineSub").textContent = city.sub + " · sky run";
+  await fly(center, S.heading + 2.4, -0.42, 1300, 0);
+  await waitTiles(skipIntro ? 2500 : 6000, my, "Loading " + city.name + "…");
+  if (my !== spawnToken) return;
+  showLoading(false);
+  $("cineText").classList.add("show");
+  sfx.drone(true);
+  await fly(center, S.heading + 1.1, -0.32, 520, 6);
+  if (my !== spawnToken) return;
+  $("cineText").classList.remove("show");
+  for (let i = 0; i < 3; i++) topUpOrbs(performance.now() + 1e9 * i, true), lastTopUp = 0;
+  await fly(center, S.heading + 0.35, -0.2, 60, 4);
+  if (my !== spawnToken) return;
+  await fly(center, S.heading, -0.12, 12, 2.5);
+  if (my !== spawnToken) return;
+  await waitTiles(skipIntro ? 1500 : 4000, my);
+  if (my !== spawnToken) return;
+  sfx.drone(false);
+  S.mode = "ready";
+  $("prompt").style.display = "block";
+  camYaw = S.heading; camPitch = 0.3; camPos = C3.clone(scene.camera.position);
+}
+function resetRun() {
+  Object.assign(S, { lon: S.spawn.lon, lat: S.spawn.lat, h: S.spawn.h, heading: S.spawn.heading || 0, v: 0, vz: 0, turn: 0, grounded: true,
+    fuel: 100, score: 0, orbsGot: 0, combo: 0, comboTimer: 0, trick: null, thrusting: false, boosting: false, runPhase: 0 });
+  gCache = null; trailPts.length = 0; trail.show = false;
+}
+function dive() {
+  if (S.mode !== "ready") return;
+  $("prompt").style.display = "none";
+  document.body.classList.remove("cine");
+  S.mode = "play"; S.grounded = false; S.vz = 3.5; S.v = 16;
+  startTrick("frontflip");
+  sfx.leap(); flash("Go! Grab the orbs, never touch the street");
+}
+function restart() {
+  if (!S.spawn || S.mode === "loading" || S.mode === "intro") return;
+  resetRun(); clearOrbs(); placeSpotOrbs(CITIES[S.city], spawnToken); lastTopUp = 0;
+  $("over").style.display = "none";
+  camPos = null; camYaw = S.heading;
+  S.mode = "ready"; document.body.classList.add("cine"); duskAmt = 0.4;
+  $("prompt").style.display = "block";
+}
+function crash(why) {
+  if (S.mode !== "play") return;
+  S.mode = "over"; S.thrusting = false;
+  sfx.thud(1); sfx.crash();
+  if (S.score > S.best) { S.best = S.score; try { localStorage.setItem("rr-best", S.best); } catch (e) {} }
+  $("overTitle").textContent = why;
+  $("overScore").textContent = S.score;
+  $("overStats").textContent = S.orbsGot + " orbs · best " + S.best;
+  $("over").style.display = "flex";
+}
+
+// ------------------------------------------------------------------ tricks
 const TRICKS = {
-  frontflip: { label: "Front Flip",      dur: 0.72, pts: 100, air: true },
-  backflip:  { label: "Back Flip",       dur: 0.78, pts: 120, air: true },
-  spin:      { label: "360 Twist",       dur: 0.62, pts: 80,  air: true },
-  wallkick:  { label: "Wall Kick Flip",  dur: 0.8,  pts: 150, air: true },
-  vault:     { label: "Speed Vault",     dur: 0.55, pts: 70,  air: true },
-  roll:      { label: "Landing Roll",    dur: 0.6,  pts: 50,  air: false },
-  slide:     { label: "Power Slide",     dur: 0.85, pts: 40,  air: false },
-  wallrun:   { label: "Wall Run",        dur: 0,    pts: 150, air: false },
+  frontflip: { label: "Front Flip",   dur: 0.75, pts: 120 },
+  backflip:  { label: "Back Flip",    dur: 0.8,  pts: 140 },
+  barrel:    { label: "Barrel Roll",  dur: 0.7,  pts: 100 },
+  roll:      { label: "Parkour Roll", dur: 0.6,  pts: 60 },
+  slide:     { label: "Power Slide",  dur: 0.85, pts: 50 },
+  ledge:     { label: "Ledge Catch",  dur: 0.4,  pts: 70 },
 };
-function startTrick(name) {
-  S.trick = { name, t: 0, dur: TRICKS[name].dur };
-  sfx.whoosh(name);
-}
-function awardTrick(name, mult = 1) {
-  S.combo += 1; S.comboTimer = 2.2;
-  const pts = Math.round(TRICKS[name].pts * mult * (1 + 0.5 * (S.combo - 1)));
-  S.style += pts; S.tricks++;
+function startTrick(name) { S.trick = { name, t: 0, dur: TRICKS[name].dur }; sfx.whoosh(name); }
+function awardTrick(name) {
+  S.combo += 1; S.comboTimer = 4;
+  const pts = Math.round(TRICKS[name].pts * (1 + 0.5 * (S.combo - 1)));
+  S.score += pts;
   flash(TRICKS[name].label + (S.combo > 1 ? "  x" + S.combo : "") + "  +" + pts);
-}
-function hop(vz) { S.grounded = false; S.airTime = 0; S.vz = vz; S.h += 0.05; }
-function aheadGround(dist) {
-  const [l, a] = offsetLL(S.lon, S.lat, Math.sin(S.heading) * dist, Math.cos(S.heading) * dist);
-  return { l, a, g: groundAt(l, a, S.h) };
 }
 
 // ------------------------------------------------------------------ physics
+const TRACKED = ["Space", "KeyE", "KeyQ", "KeyF"];
+let footstepTimer = 0, gFrame = 0;
 function step(dt, now) {
   const pressed = (c) => keys[c] && !prevKeys[c];
-  const edge = {
-    jet: pressed("Space"), flip: pressed("KeyE"), back: pressed("KeyQ"),
-    spin: pressed("KeyF"), roll: pressed("KeyC"),
-  };
+  const edge = { jet: pressed("Space"), flip: pressed("KeyE"), back: pressed("KeyQ"), barrel: pressed("KeyF") };
   for (const k of TRACKED) prevKeys[k] = !!keys[k];
+  const W = keys.KeyW || keys.ArrowUp, Sb = keys.KeyS || keys.ArrowDown;
+  const A = keys.KeyA || keys.ArrowLeft, D = keys.KeyD || keys.ArrowRight;
+  const boost = keys.ShiftLeft || keys.ShiftRight, climb = keys.Space, diveK = keys.KeyC || keys.ControlLeft;
+  const canJet = S.fuel > 0;
 
-  // fell to the street: hop back up to the last rooftop you stood on
-  if (S.rescueT > 0) {
-    S.rescueT -= dt;
-    if (S.rescueT <= 0 && S.lastRoof) {
-      Object.assign(S, { lon: S.lastRoof.lon, lat: S.lastRoof.lat, h: S.lastRoof.h + 0.05, ve: 0, vn: 0, vz: 0, grounded: true, trick: null, wall: null });
-      refined = { lon: S.lon, lat: S.lat, h: S.lastRoof.h }; gCache = null; camPos = null; trailPts.length = 0;
-      sfx.blip(620);
+  if (S.trick) { S.trick.t += dt; if (S.trick.t >= S.trick.dur) { const n = S.trick.name; S.trick = null; awardTrick(n); } }
+  if (S.comboTimer > 0) { S.comboTimer -= dt; if (S.comboTimer <= 0) S.combo = 0; }
+
+  const turnIn = (D ? 1 : 0) - (A ? 1 : 0);
+  S.turn += (turnIn * P.turnRate - S.turn) * Math.min(1, dt * 5);
+  S.heading += S.turn * dt;
+
+  if (S.grounded) {
+    // resting on a roof or bridge: walk, recharge a little, take off with Space
+    if (S.fuel < P.restCap) S.fuel = Math.min(P.restCap, S.fuel + P.restRefill * dt);
+    const ground = S.trick && (S.trick.name === "roll" || S.trick.name === "slide");
+    const target = ground ? 0 : W ? (boost ? P.sprint : P.walk) : Sb ? -2.5 : 0;
+    S.v += (target - S.v) * Math.min(1, dt * (ground ? 1.2 : 8));
+    const [nl, na] = offsetLL(S.lon, S.lat, Math.sin(S.heading) * S.v * dt, Math.cos(S.heading) * S.v * dt);
+    const moving = Math.abs(S.v) > 0.05;
+    const g = groundAt(moving ? nl : S.lon, moving ? na : S.lat, S.h);
+    if (g === undefined) { if (moving) { S.lon = nl; S.lat = na; } }
+    else if (g - S.h > 0.9) { S.v = 0; }
+    else if (S.h - g > 1.3) { if (moving) { S.lon = nl; S.lat = na; } S.grounded = false; S.vz = 0; }
+    else {
+      if (moving) { S.lon = nl; S.lat = na; }
+      S.h += (g - S.h) * Math.min(1, dt * 18);
+      if (g - baseH() < P.landAGL) return crash("Your boots touched the street");
     }
-  }
-
-  // input → desired horizontal direction relative to camera yaw
-  let ix = 0, iy = 0;
-  if (keys.KeyW || keys.ArrowUp) iy += 1;
-  if (keys.KeyS || keys.ArrowDown) iy -= 1;
-  if (keys.KeyD || keys.ArrowRight) ix += 1;
-  if (keys.KeyA || keys.ArrowLeft) ix -= 1;
-  const il = Math.hypot(ix, iy); if (il > 0) { ix /= il; iy /= il; }
-  const fe = Math.sin(camYaw), fn = Math.cos(camYaw);
-  const re = Math.cos(camYaw), rn = -Math.sin(camYaw);
-  const de = fe * iy + re * ix, dn = fn * iy + rn * ix;
-  const jet = !!keys.Space;
-
-  // advance current trick
-  if (S.trick) {
-    S.trick.t += dt;
-    if (S.trick.t >= S.trick.dur) { const n = S.trick.name; S.trick = null; if (!TRICKS[n].air) awardTrick(n); else S.pendingAir.push(n); }
-  }
-  if (S.comboTimer > 0) { S.comboTimer -= dt; if (S.comboTimer <= 0 && S.grounded) S.combo = 0; }
-
-  // wall run: feet on a facade, running up it
-  if (S.wall) {
-    S.wall.t += dt;
-    const extra = jet && S.fuel > 0;
-    if (extra) S.fuel = Math.max(0, S.fuel - P.fuelDrain * 0.8 * dt);
-    S.vz = 6.5; S.ve = 0; S.vn = 0; S.thrusting = extra;
-    S.h += S.vz * dt;
-    S.runPhase += dt * 14;
-    footstepTimer -= dt * 2.5; if (footstepTimer <= 0) { sfx.step(); footstepTimer = 0.18; }
-    const ah = aheadGround(0.9);
-    if (ah.g !== undefined && ah.g <= S.h + 0.6) {          // reached the top: mantle on
-      S.lon = ah.l; S.lat = ah.a; S.wall = null;
-      awardTrick("wallrun");
-      land(ah.g, true);
-    } else if (S.wall.t > (extra ? 1.9 : 1.05) || edge.jet) {   // kick off backwards with a flip
-      S.wall = null; S.heading += Math.PI;
-      S.ve = Math.sin(S.heading) * 10; S.vn = Math.cos(S.heading) * 10; S.vz = 8;
-      startTrick("wallkick"); sfx.leap();
-    }
+    if (moving && !ground) {
+      S.runPhase += dt * Math.abs(S.v) * 1.6;
+      footstepTimer -= dt * Math.abs(S.v) / P.walk; if (footstepTimer <= 0) { sfx.step(); footstepTimer = 0.32; }
+    } else S.runPhase *= Math.max(0, 1 - dt * 8);
+    S.thrusting = false;
+    if (edge.jet && !S.trick && canJet) { S.grounded = false; S.vz = 7.5; S.v = Math.max(S.v, 12); S.h += 0.05; sfx.leap(); }
+    else if (edge.jet && !canJet) flash("No fuel. Rest a moment to recharge");
+    S.agl = g !== undefined ? g - baseH() : NaN;
     return;
   }
 
-  if (il > 0 && !(S.trick && S.trick.name === "slide")) {
-    const target = Math.atan2(de, dn);
-    S.heading += angDiff(S.heading, target) * Math.min(1, dt * 12);
-  }
+  // ---- flight
+  if (!S.trick && (edge.flip || edge.back || edge.barrel)) startTrick(edge.flip ? "frontflip" : edge.back ? "backflip" : "barrel");
+  let acc = -P.drag * S.v;
+  if (W && canJet) acc += P.thrust;
+  if (Sb) acc -= P.brake;
+  S.boosting = boost && canJet;
+  if (S.boosting) acc += P.boost;
+  if (diveK && S.vz < -3) acc += 4;
+  S.v = Cesium.Math.clamp(S.v + acc * dt, 0, P.maxV);
+  let az = -P.g + P.g * P.lift * Math.min(1, S.v / P.liftSpeed);
+  const climbing = climb && canJet;
+  if (climbing) az += P.climb;
+  if (diveK) az -= P.dive;
+  S.vz = Cesium.Math.clamp((S.vz + az * dt) * Math.exp(-P.vzDamp * dt), -35, 18);
+  S.fuel = Math.max(0, S.fuel - (P.drainBase + (W && canJet ? P.drainW : 0) + (climbing ? P.drainClimb : 0) + (S.boosting ? P.drainBoost : 0)) * dt);
+  S.thrusting = climbing || S.boosting || (W && canJet);
 
-  if (S.grounded) {
-    S.fuel = Math.min(1, S.fuel + P.fuelRecharge * dt);
-    const sliding = S.trick && S.trick.name === "slide";
-    const rolling = S.trick && S.trick.name === "roll";
-    if (sliding || rolling) {
-      const f = Math.exp(-dt * (sliding ? 1.1 : 0.8));
-      S.ve *= f; S.vn *= f;
-    } else {
-      const spd = (keys.ShiftLeft || keys.ShiftRight) ? P.sprint : P.walk;
-      S.ve += (de * spd - S.ve) * Math.min(1, dt * 10);
-      S.vn += (dn * spd - S.vn) * Math.min(1, dt * 10);
+  const [nl, na] = offsetLL(S.lon, S.lat, Math.sin(S.heading) * S.v * dt, Math.cos(S.heading) * S.v * dt);
+  const nh = S.h + S.vz * dt;
+  // high above everything: sample the surface less often
+  let g;
+  if (S.lastG !== undefined && S.h - S.lastG > 35 && (++gFrame % 4)) g = undefined;
+  else { g = groundAt(nl, na, S.h); S.lastG = g; }
+  const base = baseH();
+  if (g !== undefined && g > nh + 0.05) {
+    if (g - S.h <= 2.2) {                                   // at or just under a surface: land / ledge catch
+      S.lon = nl; S.lat = na;
+      if (g - base < P.landAGL) return crash("Your boots touched the street");
+      const caught = g - S.h > 0.6;
+      land(g); if (caught) { startTrick("ledge"); }
+      return;
     }
-    const hsp = Math.hypot(S.ve, S.vn);
-    const [nl, na] = offsetLL(S.lon, S.lat, S.ve * dt, S.vn * dt);
-    const moving = hsp > 0.05;
-    const g = moving ? groundAt(nl, na, S.h) : groundAt(S.lon, S.lat, S.h);
-    if (g === undefined) {
-      if (moving) { S.lon = nl; S.lat = na; }
-    } else if (g - S.h > P.stepUp) {
-      const rise = g - S.h;
-      if (hsp > 3 && rise <= 2.6 && !S.trick) {           // low obstacle: vault it
-        const fwd = Math.max(hsp, 7);
-        S.ve = Math.sin(S.heading) * fwd; S.vn = Math.cos(S.heading) * fwd;
-        hop(Math.sqrt(2 * P.gravity * (rise + 0.7)));
-        startTrick("vault");
-      } else if (hsp > 3 && !S.trick) {                   // tall wall: run up it
-        startWallRun();
-      } else { S.ve *= -0.1; S.vn *= -0.1; }
-    } else if (S.h - g > P.edgeDrop) {
-      if (moving) { S.lon = nl; S.lat = na; }
-      S.grounded = false; S.vz = 0; S.airTime = 0;
-    } else {
-      if (moving) { S.lon = nl; S.lat = na; }
-      const diff = g - S.h;
-      S.h += Math.abs(diff) < 0.02 ? diff : diff * Math.min(1, dt * 18);
-      S.groundH = g;
-      if (S.streetH === undefined || S.h > S.streetH + 10) S.lastRoof = { lon: S.lon, lat: S.lat, h: S.h };
-    }
-    S.clearance = S.groundH !== undefined ? Math.max(0, S.h - S.groundH) : 0;
-    if (moving && !sliding && !rolling) {
-      S.runPhase += dt * hsp * 1.6;
-      footstepTimer -= dt * hsp / P.walk;
-      if (footstepTimer <= 0) { sfx.step(); footstepTimer = 0.32; }
-    } else S.runPhase *= Math.max(0, 1 - dt * 8);
-
-    if (S.grounded) {
-      if (edge.jet && !S.trick) leap();
-      else if (!S.trick && (edge.flip || edge.back || edge.spin)) {
-        hop(7.2);                                          // standing trick jump
-        const boost = Math.max(hsp, edge.back ? 2 : 5);
-        const dir = edge.back ? -1 : 1;
-        S.ve = Math.sin(S.heading) * boost * (edge.back ? 0.4 : 1);
-        S.vn = Math.cos(S.heading) * boost * (edge.back ? 0.4 : 1);
-        if (edge.back) { S.ve *= dir; S.vn *= dir; }
-        startTrick(edge.flip ? "frontflip" : edge.back ? "backflip" : "spin");
-        sfx.leap(0.6);
-      } else if (edge.roll && !S.trick && hsp > 3) {
-        const b = 1.25; S.ve *= b; S.vn *= b;
-        startTrick("slide");
-      } else if (edge.roll && !S.trick) startTrick("roll");
-    }
-  } else {
-    S.airTime += dt;
-    S.vz -= P.gravity * dt;
-    S.thrusting = jet && S.fuel > 0 && S.airTime > 0.08;
-    if (S.thrusting) {
-      S.fuel = Math.max(0, S.fuel - P.fuelDrain * dt);
-      S.vz += P.thrustUp * dt;
-      S.ve += Math.sin(S.heading) * P.thrustFwd * dt; S.vn += Math.cos(S.heading) * P.thrustFwd * dt;
-    }
-    if (il > 0) { S.ve += de * P.airControl * dt; S.vn += dn * P.airControl * dt; }
-    const hs = Math.hypot(S.ve, S.vn);
-    if (hs > P.maxAirSpeed) { S.ve *= P.maxAirSpeed / hs; S.vn *= P.maxAirSpeed / hs; }
-    S.vz = Math.max(S.vz, -30);
-    if (!S.trick && (edge.flip || edge.back || edge.spin))
-      startTrick(edge.flip ? "frontflip" : edge.back ? "backflip" : "spin");
-
-    const [nl, na] = offsetLL(S.lon, S.lat, S.ve * dt, S.vn * dt);
-    const nh = S.h + S.vz * dt;
-    const g = groundAt(nl, na, S.h);
-    if (g !== undefined && g > S.h + P.stepUp && g > nh + P.stepUp) {
-      // hit a facade: wall-run up it if pushing forward, otherwise bounce off
-      if ((il > 0 || jet) && !S.trick && hs > 2) { startWallRun(); return; }
-      S.ve *= -0.15; S.vn *= -0.15; S.h = nh;
-      sfx.thud(0.4);
-    } else {
-      S.lon = nl; S.lat = na; S.h = nh;
-    }
-    if (g !== undefined) {
-      S.groundH = g; S.noGroundTime = 0;
-      S.clearance = Math.max(0, S.h - g);
-      if (S.h <= g + 0.02 && S.vz <= 0) land(g);
-    } else {
-      S.noGroundTime += dt;
-      S.clearance = NaN;
-    }
-    if (S.noGroundTime > 8 || (S.spawn && S.h < S.spawn.h - 600)) { respawn(); return; }
-  }
+    // facade ahead: bounce off
+    S.v *= 0.15; S.h = nh; S.fuel = Math.max(0, S.fuel - 4);
+    S.heading += Math.PI * 0.15 * (Math.random() < 0.5 ? -1 : 1);
+    flash("Bonk! −4% fuel"); sfx.thud(0.5);
+  } else { S.lon = nl; S.lat = na; S.h = nh; }
+  S.agl = S.h - base;
+  if (S.h < base + 1.2) return crash("You hit the street");
+  if (S.fuel <= 0 && !S.noFuelWarned) { S.noFuelWarned = true; flash("Out of fuel! Glide to a rooftop"); }
+  if (S.fuel > 5) S.noFuelWarned = false;
 }
-const TRACKED = ["Space", "KeyE", "KeyQ", "KeyF", "KeyC"];
-const prevKeys = Object.create(null);
-let footstepTimer = 0;
-function startWallRun() {
-  S.wall = { t: 0 }; S.grounded = false; S.trick = null;
-  S.ve = 0; S.vn = 0;
-  sfx.thud(0.25);
-}
-function leap() {
-  hop(P.leapUp); S.leaps++;
-  const cur = Math.hypot(S.ve, S.vn);
-  const fwd = Math.max(P.leapFwd, cur * 1.4);
-  S.ve = Math.sin(S.heading) * fwd; S.vn = Math.cos(S.heading) * fwd;
-  sfx.leap();
-}
-function land(g, soft) {
-  const impact = -S.vz;
-  S.h = g; S.vz = 0; S.grounded = true; S.thrusting = false;
-  const air = S.pendingAir.splice(0);
-  if (S.trick && TRICKS[S.trick.name].air) {
-    // landed mid-trick: clean if nearly finished, otherwise a bail into a roll
-    const prog = S.trick.t / S.trick.dur, n = S.trick.name;
-    S.trick = null;
-    if (prog > 0.72) air.push(n); else { flash("Sketchy!"); S.combo = 0; air.length = 0; }
+function land(g) {
+  const impact = -S.vz, hs = S.v;
+  S.h = g; S.vz = 0; S.grounded = true; S.thrusting = false; S.boosting = false;
+  if (S.trick && S.trick.name !== "ledge") {
+    const prog = S.trick.t / S.trick.dur, n = S.trick.name; S.trick = null;
+    if (prog > 0.72) awardTrick(n); else { flash("Sketchy landing!"); S.combo = 0; }
   }
-  for (const n of air) awardTrick(n);
-  if (S.streetH !== undefined && g < S.streetH + 8 && S.lastRoof && S.lastRoof.h > g + 15 && !(S.rescueT > 0)) {
-    S.rescueT = 1.2; flash("Street level! Back to the rooftops…");
-  }
-  const hard = impact > 8.5 || keys.KeyC;
-  if (hard && !soft && !S.trick) {
-    startTrick("roll");                                   // roll keeps momentum
-    S.ve *= 0.85; S.vn *= 0.85;
-  } else { S.ve *= soft ? 0.3 : 0.5; S.vn *= soft ? 0.3 : 0.5; }
-  sfx.thud(Math.min(1, impact / 12) * (hard ? 0.5 : 1));
+  // parkour landings: fast → roll, medium → slide, slow → stick it
+  if (hs > 14 || impact > 9) { startTrick("roll"); S.v = hs * 0.5; }
+  else if (hs > 6) { startTrick("slide"); S.v = hs * 0.8; }
+  else { S.v = 0; if (S.combo === 0) flash("Clean landing"); }
+  sfx.thud(Math.min(1, impact / 12) * 0.6);
 }
 
-// ------------------------------------------------------------------ visuals per frame
-const mtx = new M4(), rotTmp = new M3(), nodeMat = new M4(), trickM = new M4();
-const tmpA = new C3(), tmpB = new C3();
+// ------------------------------------------------------------------ poses + visuals
+const mtx = new M4(), rotTmp = new M3(), nodeMat = new M4(), tmpA = new C3(), tmpB = new C3();
 let camFrame = 0, camNeed = 0;
 const ease = (x) => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
-// Returns body rotation (axis, angle, pivot) and limb pose for the current trick.
-function trickPose(now) {
+function pose(now) {
   const run = Math.sin(S.runPhase);
-  let pose = { axis: null, ang: 0, piv: [0, 0, 0.95], legL: run * 0.75, legR: -run * 0.75, armL: -run * 0.65, armR: run * 0.65, armSpread: 0 };
-  if (!S.grounded && !S.trick && !S.wall) Object.assign(pose, { legL: 0.5 + Math.sin(now * 0.006) * 0.08, legR: -0.2, armL: -0.9, armR: -0.9 });
-  if (S.wall) {
-    const r = Math.sin(S.runPhase);
-    return Object.assign(pose, { axis: "y", ang: -0.45, piv: [0, 0, 0], legL: -r * 1.1 - 0.3, legR: r * 1.1 - 0.3, armL: r * 0.9, armR: -r * 0.9 });
+  const p = { rots: [], legL: run * 0.75, legR: -run * 0.75, armL: -run * 0.65, armR: run * 0.65, spread: 0 };
+  if (S.mode === "intro" || S.mode === "ready") {           // crouched on the ledge
+    p.rots.push(["y", 0.35, [0, 0, 0]]); Object.assign(p, { legL: -0.9, legR: 0.35, armL: -0.2, armR: 0.5 });
+    return p;
   }
-  if (!S.trick) return pose;
-  const k = Math.min(1, S.trick.t / S.trick.dur), e = ease(k);
-  const tuck = Math.sin(Math.PI * k);
+  if (!S.grounded) {
+    const pitch = 0.15 + Math.min(1.15, S.v / 32);           // superhero dive pose at speed
+    p.rots.push(["x", Cesium.Math.clamp(S.turn * 0.5, -0.7, 0.7), [0, 0, 0.95]]);
+    p.rots.push(["y", pitch, [0, 0, 0.95]]);
+    Object.assign(p, { legL: 0.1 + Math.sin(now * 0.005) * 0.06, legR: 0.25, armL: S.v > 20 ? -0.4 : 0.3, armR: S.v > 20 ? 0.2 : 0.3, spread: S.v > 20 ? 0 : 0.5 });
+  }
+  if (!S.trick) return p;
+  const k = Math.min(1, S.trick.t / S.trick.dur), e = ease(k), tuck = Math.sin(Math.PI * k);
   switch (S.trick.name) {
-    case "frontflip": return Object.assign(pose, { axis: "y", ang: 2 * Math.PI * e, legL: -1.5 * tuck, legR: -1.5 * tuck, armL: -1.2 * tuck, armR: -1.2 * tuck });
-    case "backflip":
-    case "wallkick":  return Object.assign(pose, { axis: "y", ang: -2 * Math.PI * e, legL: -1.4 * tuck, legR: -1.4 * tuck, armL: -2.6 * tuck, armR: -2.6 * tuck });
-    case "spin":      return Object.assign(pose, { axis: "z", ang: 2 * Math.PI * e, legL: -0.3 * tuck, legR: 0.2 * tuck, armL: 0, armR: 0, armSpread: 1.4 * tuck });
-    case "vault":     return Object.assign(pose, { axis: "x", ang: 0.7 * tuck, legL: -1.3 * tuck, legR: -1.0 * tuck, armL: -0.4, armR: 0.6 * tuck });
-    case "roll":      return Object.assign(pose, { axis: "y", ang: 2 * Math.PI * e, piv: [0, 0, 0.45], legL: -1.8 * tuck, legR: -1.8 * tuck, armL: -1.4 * tuck, armR: -1.4 * tuck });
+    case "frontflip": p.rots.push(["y", 2 * Math.PI * e, [0, 0, 0.95]]); Object.assign(p, { legL: -1.5 * tuck, legR: -1.5 * tuck, armL: -1.2 * tuck, armR: -1.2 * tuck, spread: 0 }); break;
+    case "backflip":  p.rots.push(["y", -2 * Math.PI * e, [0, 0, 0.95]]); Object.assign(p, { legL: -1.4 * tuck, legR: -1.4 * tuck, armL: -2.6 * tuck, armR: -2.6 * tuck, spread: 0 }); break;
+    case "barrel":    p.rots.push(["x", 2 * Math.PI * e, [0, 0, 0.95]]); Object.assign(p, { spread: 1.4 * tuck, armL: 0, armR: 0 }); break;
+    case "roll":      p.rots.length = 0; p.rots.push(["y", 2 * Math.PI * e, [0, 0, 0.45]]); Object.assign(p, { legL: -1.8 * tuck, legR: -1.8 * tuck, armL: -1.4 * tuck, armR: -1.4 * tuck }); break;
     case "slide": {
       const lean = Math.min(1, k * 6) * Math.min(1, (1 - k) * 5);
-      return Object.assign(pose, { axis: "y", ang: -1.15 * lean, piv: [0, 0, 0], legL: -0.15 * lean, legR: -0.7 * lean, armL: 0.9 * lean, armR: 0.5 * lean });
+      p.rots.length = 0; p.rots.push(["y", -1.15 * lean, [0, 0, 0]]); Object.assign(p, { legL: -0.15 * lean, legR: -0.7 * lean, armL: 0.9 * lean, armR: 0.5 * lean }); break;
     }
+    case "ledge": p.rots.length = 0; p.rots.push(["y", 0.5 * tuck, [0, 0, 0]]); Object.assign(p, { legL: -1.2 * tuck, legR: -0.6 * tuck, armL: -2.4 * tuck, armR: -2.4 * tuck }); break;
   }
-  return pose;
+  return p;
 }
-function updateVisuals(dt, now) {
+function updateRunner(dt, now) {
   const F = frameAt(S.lon, S.lat, S.h);
   const sh = Math.sin(S.heading), ch = Math.cos(S.heading);
   const fwd = comb(new C3(), C3.ZERO, F.n, ch, F.e, sh);
-  const right = comb(new C3(), C3.ZERO, F.e, ch, F.n, -sh);
-  const left = C3.negate(right, new C3());
-  const lean = (S.grounded || S.trick || S.wall) ? 0 : Math.min(0.35, Math.hypot(S.ve, S.vn) / 60);
-  const cl = Math.cos(lean), sl = Math.sin(lean);
-  const fX = comb(new C3(), C3.ZERO, fwd, cl, F.u, -sl);
-  const fZ = comb(new C3(), C3.ZERO, F.u, cl, fwd, sl);
-  M4.setColumn(mtx, 0, new Cesium.Cartesian4(fX.x, fX.y, fX.z, 0), mtx);
+  const left = comb(new C3(), C3.ZERO, F.e, -ch, F.n, sh);
+  M4.setColumn(mtx, 0, new Cesium.Cartesian4(fwd.x, fwd.y, fwd.z, 0), mtx);
   M4.setColumn(mtx, 1, new Cesium.Cartesian4(left.x, left.y, left.z, 0), mtx);
-  M4.setColumn(mtx, 2, new Cesium.Cartesian4(fZ.x, fZ.y, fZ.z, 0), mtx);
+  M4.setColumn(mtx, 2, new Cesium.Cartesian4(F.u.x, F.u.y, F.u.z, 0), mtx);
   M4.setColumn(mtx, 3, new Cesium.Cartesian4(F.p.x, F.p.y, F.p.z, 1), mtx);
-
-  // whole-body trick rotation about a pivot: M = base · T(p) · R · T(-p)
-  const pose = trickPose(now);
-  if (pose.axis) {
-    const R = pose.axis === "y" ? M3.fromRotationY(pose.ang, rotTmp) : pose.axis === "x" ? M3.fromRotationX(pose.ang, rotTmp) : M3.fromRotationZ(pose.ang, rotTmp);
-    const p = new C3(...pose.piv);
-    const rp = M3.multiplyByVector(R, p, new C3());
-    M4.fromRotationTranslation(R, C3.subtract(p, rp, new C3()), trickM);
-    M4.multiplyTransformation(mtx, trickM, mtx);
+  const ps = pose(now);
+  for (const [ax, ang, piv] of ps.rots) {                   // M = M · T(p) · R · T(-p)
+    const R = ax === "y" ? M3.fromRotationY(ang, rotTmp) : ax === "x" ? M3.fromRotationX(ang, rotTmp) : M3.fromRotationZ(ang, rotTmp);
+    const pv = new C3(...piv);
+    const t = C3.subtract(pv, M3.multiplyByVector(R, pv, new C3()), new C3());
+    M4.multiplyTransformation(mtx, M4.fromRotationTranslation(R, t, new M4()), mtx);
   }
   if (runner) M4.clone(mtx, runner.modelMatrix);
-
   if (runnerReady) {
     const set = (name, ang, spread, piv) => {
       const n = nodeRefs[name]; if (!n) return;
@@ -807,82 +878,77 @@ function updateVisuals(dt, now) {
       if (spread) M3.multiply(M3.fromRotationX(spread, new M3()), rotTmp, rotTmp);
       n.matrix = M4.fromRotationTranslation(rotTmp, piv, nodeMat);
     };
-    set("legL", pose.legL, 0, new C3(0, 0.1, 0.9));
-    set("legR", pose.legR, 0, new C3(0, -0.1, 0.9));
-    set("armL", pose.armL, pose.armSpread, new C3(0, 0.27, 1.48));
-    set("armR", pose.armR, -pose.armSpread, new C3(0, -0.27, 1.48));
+    set("legL", ps.legL, 0, new C3(0, 0.1, 0.9));
+    set("legR", ps.legR, 0, new C3(0, -0.1, 0.9));
+    set("armL", ps.armL, ps.spread, new C3(0, 0.27, 1.48));
+    set("armR", ps.armR, -ps.spread, new C3(0, -0.27, 1.48));
   }
-
-  // thruster points (model local nozzle offsets)
   const nozzle = (y) => M4.multiplyByPoint(mtx, new C3(-0.25, y, 0.97), new C3());
   thrL.position = nozzle(0.095); thrR.position = nozzle(-0.095);
   const flick = 0.8 + Math.random() * 0.4;
-  const size = S.thrusting ? 26 * flick : (!S.grounded ? 14 * flick : 7);
-  thrL.pixelSize = thrR.pixelSize = size;
-  thrL.show = thrR.show = S.ready;
-  const col = S.thrusting ? Cesium.Color.fromCssColorString("#ffd27a") : Cesium.Color.fromCssColorString("#ff9a2e");
-  thrL.color = thrR.color = col;
-
-  // jet trail
+  thrL.pixelSize = thrR.pixelSize = S.boosting ? 34 * flick : S.thrusting ? 24 * flick : (!S.grounded ? 12 * flick : 7);
+  thrL.show = thrR.show = S.mode !== "loading";
+  thrL.color = thrR.color = Cesium.Color.fromCssColorString(S.boosting ? "#ffffff" : S.thrusting ? "#ffd27a" : "#ff9a2e");
   const mid = M4.multiplyByPoint(mtx, new C3(-0.3, 0, 0.95), new C3());
-  if (!S.grounded) {
+  if (!S.grounded && S.mode === "play") {
     const last = trailPts[trailPts.length - 1];
-    if (!last || C3.distance(last, mid) > 0.3) trailPts.push(mid);
-    if (trailPts.length > 90) trailPts.shift();
-  } else if (trailPts.length) {
-    trailPts.splice(0, Math.max(1, Math.ceil(trailPts.length * dt * 3)));
-  }
-  if (trailPts.length >= 2) { trail.positions = trailPts.concat([mid]); trail.show = true; }
-  else trail.show = false;
-
-  // camera: over-the-shoulder, orbitable (follows the feet frame, not the flipping body)
+    if (!last || C3.distance(last, mid) > 0.6) trailPts.push(mid);
+    if (trailPts.length > 140) trailPts.shift();
+  } else if (trailPts.length) trailPts.splice(0, Math.max(1, Math.ceil(trailPts.length * dt * 3)));
+  if (trailPts.length >= 2) { trail.positions = trailPts.concat([mid]); trail.show = true; } else trail.show = false;
+  return F;
+}
+function updateCamera(F, dt, now) {
+  // follow the runner's heading unless the player orbited recently
+  if (now - lastDrag > 1500) camYaw += angDiff(camYaw, S.heading) * Math.min(1, dt * 2.5);
   const cyS = Math.sin(camYaw), cyC = Math.cos(camYaw);
   const cf = comb(new C3(), C3.ZERO, F.n, cyC, F.e, cyS);
-  const cr = comb(new C3(), C3.ZERO, F.e, cyC, F.n, -cyS);
   const dist = P.camDist * camZoom;
-  const shoulder = comb(new C3(), F.p, F.u, P.camHeight, cr, P.camRight);
-  const desired = comb(new C3(), shoulder, cf, -Math.cos(camPitch) * dist, F.u, Math.sin(camPitch) * dist);
-  // keep the camera out of street canyons and walls: never below the surface under it
+  const target = comb(new C3(), F.p, F.u, P.camHeight);
+  const desired = comb(new C3(), target, cf, -Math.cos(camPitch) * dist, F.u, Math.sin(camPitch) * dist);
   if (++camFrame % 3 === 0) {
     const c = Cesium.Cartographic.fromCartesian(desired);
     const g = sampleGround(c.longitude, c.latitude, c.height);
-    camNeed = g === undefined ? 0 : g + 1.2 - c.height;
+    camNeed = g === undefined ? 0 : g + 2 - c.height;
   }
-  if (camNeed > 6) C3.lerp(shoulder, desired, 0.3, desired);       // wall behind: pull in close
-  else if (camNeed > 0) comb(desired, desired, F.u, camNeed);        // low ground: lift up
+  if (camNeed > 8) C3.lerp(target, desired, 0.3, desired);
+  else if (camNeed > 0) comb(desired, desired, F.u, camNeed);
   if (!camPos) camPos = C3.clone(desired);
-  else C3.lerp(camPos, desired, 1 - Math.exp(-dt * 12), camPos);
-  const look = comb(new C3(), F.p, F.u, P.camHeight - 0.15, cr, P.camRight * 0.9, cf, 3);
+  else C3.lerp(camPos, desired, 1 - Math.exp(-dt * 6), camPos);
+  const look = comb(new C3(), target, cf, 6);
   const dir = C3.normalize(C3.subtract(look, camPos, tmpA), new C3());
   const rgt = C3.normalize(C3.cross(dir, F.u, tmpB), new C3());
   const up = C3.cross(rgt, dir, new C3());
   const cam = scene.camera;
   cam.position = camPos; cam.direction = dir; cam.up = up; cam.right = rgt;
-  light.direction = C3.normalize(comb(new C3(), C3.ZERO, dir, 1, F.u, -0.6, rgt, 0.3), new C3());
 }
 
 // ------------------------------------------------------------------ HUD
-let fpsAcc = 0, fpsN = 0, hudT = 0, slowSecs = 0;
+let fpsAcc = 0, fpsN = 0, hudT = 0, slowSecs = 0, nearest = null;
 function updateHUD(dt) {
   fpsAcc += dt; fpsN++; hudT += dt;
   if (hudT < 0.1) return; hudT = 0;
-  const spd = Math.hypot(S.ve, S.vn, S.grounded ? 0 : S.vz);
-  $("hAlt").textContent = S.h.toFixed(1) + " m";
-  $("hSpd").textContent = spd.toFixed(1) + " m/s";
-  $("hLeaps").textContent = S.leaps;
-  $("hClr").textContent = isNaN(S.clearance) ? "–" : S.clearance.toFixed(1) + " m";
-  $("hFuel").textContent = Math.round(S.fuel * 100) + "%";
-  $("fuel").style.width = (S.fuel * 100).toFixed(0) + "%";
-  const st = $("status");
-  st.textContent = S.wall ? "WALL RUN" : S.trick ? TRICKS[S.trick.name].label.toUpperCase()
-    : S.grounded ? "GROUNDED" : (S.thrusting ? "JET LEAP · THRUST" : "JET LEAP");
-  st.classList.toggle("air", !S.grounded);
-  $("hStyle").textContent = S.style;
+  $("hScore").textContent = S.score;
   $("hCombo").textContent = S.combo > 1 ? "x" + S.combo : "–";
+  $("hOrbs").textContent = S.orbsGot;
+  $("hFuel").textContent = Math.round(S.fuel) + "%";
+  $("fuel").style.width = S.fuel.toFixed(0) + "%";
+  $("fuel").classList.toggle("low", S.fuel < 20);
+  $("hAgl").textContent = isFinite(S.agl) && baseH() > -1e8 ? S.agl.toFixed(0) + " m" : "–";
+  $("hSpd").textContent = Math.round(Math.hypot(S.v, S.vz) * 3.6) + " km/h";
+  if (nearest) {
+    $("arrow").style.transform = "rotate(" + angDiff(S.heading, nearest.bearing) + "rad)";
+    $("hNear").textContent = "Orb " + Math.round(nearest.d) + " m";
+  } else $("hNear").textContent = "Searching for orbs…";
+  const st = $("status");
+  const warn = (S.mode === "play" && !S.grounded && isFinite(S.agl) && S.agl < 15) || S.fuel < 15;
+  st.textContent = S.mode === "over" ? "CRASHED" : S.mode !== "play" ? "ON THE LEDGE"
+    : S.trick ? TRICKS[S.trick.name].label.toUpperCase()
+    : S.grounded ? "RESTING ON ROOF" : warn && S.agl < 15 ? "PULL UP!" : S.boosting ? "BOOST" : S.thrusting ? "JET" : "GLIDING";
+  st.classList.toggle("warn", warn);
   if (fpsAcc > 0.5) {
     const fps = fpsN / fpsAcc; $("hFps").textContent = Math.round(fps); fpsAcc = 0; fpsN = 0;
-    // High mode running slow for ~4 s → drop to Turbo automatically
-    if (!turbo && S.ready && !S.frozen) { slowSecs = fps < 22 ? slowSecs + 0.5 : 0; if (slowSecs >= 4) { turbo = true; applyQuality(); flash("Low FPS: switched to Turbo mode"); slowSecs = 0; } }
+    if (!turbo && S.mode === "play") { slowSecs = fps < 22 ? slowSecs + 0.5 : 0; if (slowSecs >= 4) { turbo = true; applyQuality(); flash("Low FPS: switched to Turbo mode"); slowSecs = 0; } }
   }
 }
 
@@ -891,84 +957,97 @@ let lastT = performance.now();
 viewer.clock.onTick.addEventListener(() => {
   const now = performance.now();
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
-  if (!S.ready) return;
-  if (!S.frozen) { step(dt, now); refineGround(now); }
-  updateVisuals(dt, now);
+  if (S.mode === "loading") return;
+  if (S.mode === "play") { step(dt, now); refreshTerrain(now); topUpOrbs(now, false); }
+  if (S.mode === "ready" && (keys.Space || keys.KeyW)) dive();
+  const F = updateRunner(dt, now);
+  if (S.mode !== "intro") updateCamera(F, dt, now);
+  nearest = updateOrbs(now);
+  const want = S.mode === "intro" ? 1 : S.mode === "ready" ? 0.4 : 0;
+  duskAmt += (want - duskAmt) * Math.min(1, dt * 1.5);
+  dusk.enabled = duskAmt > 0.01;
+  light.direction = C3.normalize(comb(new C3(), C3.ZERO, scene.camera.direction, 1, F.u, -0.6, scene.camera.right, 0.3), new C3());
   updateHUD(dt);
-  sfx.update(S.thrusting);
+  sfx.update(S.mode === "play" ? (S.boosting ? 1 : S.thrusting ? 0.7 : 0.12) : 0);
 });
 
 // ------------------------------------------------------------------ input
-const GAME_KEYS = new Set(["KeyE", "KeyQ", "KeyF", "KeyC", "KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "ShiftLeft", "ShiftRight"]);
+const GAME_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "ShiftLeft", "ShiftRight", "KeyE", "KeyQ", "KeyF", "KeyC", "ControlLeft"]);
 addEventListener("keydown", (e) => {
-  if (GAME_KEYS.has(e.code)) { keys[e.code] = true; e.preventDefault(); }
-  if (e.code === "KeyR" && !e.repeat) respawn();
-  if (e.code === "KeyT" && !e.repeat) { turbo = !turbo; applyQuality(); }
   sfx.unlock();
+  if (GAME_KEYS.has(e.code)) { keys[e.code] = true; e.preventDefault(); }
+  if (e.code === "KeyR" && !e.repeat) restart();
+  if (e.code === "KeyT" && !e.repeat) { turbo = !turbo; applyQuality(); }
+  if ((e.code === "Equal" || e.code === "NumpadAdd")) camZoom = Math.max(0.35, camZoom / 1.15);
+  if ((e.code === "Minus" || e.code === "NumpadSubtract")) camZoom = Math.min(4, camZoom * 1.15);
+  if (e.code === "Enter" && S.mode === "intro") skip();
+  if (e.code === "Enter" && S.mode === "over") restart();
+  const b = trickBtns.find((x) => x.dataset.k === e.code); if (b) b.classList.add("down");
 });
-addEventListener("keyup", (e) => { if (GAME_KEYS.has(e.code)) { keys[e.code] = false; e.preventDefault(); } });
+addEventListener("keyup", (e) => {
+  if (GAME_KEYS.has(e.code)) { keys[e.code] = false; e.preventDefault(); }
+  const b = trickBtns.find((x) => x.dataset.k === e.code); if (b) b.classList.remove("down");
+});
 addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
 
-// camera orbit: mouse drag / single-finger drag, wheel zoom
+// camera: drag to orbit, wheel / pinch to zoom
 const canvas = viewer.canvas;
-let drag = null;
+const ptrs = new Map(); let pinch0 = 0, zoom0 = 1;
 canvas.addEventListener("pointerdown", (e) => {
-  if (drag) return;
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-  canvas.setPointerCapture(e.pointerId); sfx.unlock();
+  sfx.unlock();
+  if (S.mode === "ready") { dive(); return; }
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  canvas.setPointerCapture(e.pointerId);
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); zoom0 = camZoom; }
 });
 canvas.addEventListener("pointermove", (e) => {
-  if (!drag || e.pointerId !== drag.id) return;
-  const k = e.pointerType === "touch" ? 0.007 : 0.005;
-  camYaw += (e.clientX - drag.x) * k;
-  camPitch = Cesium.Math.clamp(camPitch + (e.clientY - drag.y) * k * 0.8, -0.05, 1.35);
-  drag.x = e.clientX; drag.y = e.clientY;
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  if (ptrs.size === 1) {
+    const k = e.pointerType === "touch" ? 0.007 : 0.005;
+    camYaw += (e.clientX - p.x) * k;
+    camPitch = Cesium.Math.clamp(camPitch + (e.clientY - p.y) * k * 0.8, 0.02, 1.35);
+    lastDrag = performance.now();
+  }
+  p.x = e.clientX; p.y = e.clientY;
+  if (ptrs.size === 2 && pinch0 > 0) { const [a, b] = [...ptrs.values()]; camZoom = Cesium.Math.clamp(zoom0 * pinch0 / Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), 0.35, 4); }
 });
-const endDrag = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
-canvas.addEventListener("pointerup", endDrag);
-canvas.addEventListener("pointercancel", endDrag);
-canvas.addEventListener("wheel", (e) => {
-  e.preventDefault();
-  camZoom = Cesium.Math.clamp(camZoom * Math.exp(e.deltaY * 0.0012), 0.45, 4);
-}, { passive: false });
+const endPtr = (e) => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch0 = 0; };
+canvas.addEventListener("pointerup", endPtr);
+canvas.addEventListener("pointercancel", endPtr);
+canvas.addEventListener("wheel", (e) => { e.preventDefault(); camZoom = Cesium.Math.clamp(camZoom * Math.exp(Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY), 120) * 0.0018), 0.35, 4); }, { passive: false });
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
-// touch controls
-document.querySelectorAll(".tb").forEach((b) => {
+// buttons that hold a key while pressed (touch pad + desktop trick bar)
+function holdButton(b) {
   const k = b.dataset.k;
-  const down = (e) => { e.preventDefault(); keys[k] = true; b.classList.add("down"); b.setPointerCapture && b.setPointerCapture(e.pointerId); sfx.unlock(); };
+  const down = (e) => { e.preventDefault(); sfx.unlock(); if (S.mode === "ready") dive(); keys[k] = true; b.classList.add("down"); b.setPointerCapture && b.setPointerCapture(e.pointerId); };
   const up = (e) => { e.preventDefault(); keys[k] = false; b.classList.remove("down"); };
   b.addEventListener("pointerdown", down);
   b.addEventListener("pointerup", up);
   b.addEventListener("pointercancel", up);
   b.addEventListener("lostpointercapture", up);
   b.addEventListener("contextmenu", (e) => e.preventDefault());
-});
-// on-screen trick bar: click to perform, and lights up when the key is pressed
-const trickBtns = [...document.querySelectorAll("#tricks button")];
-trickBtns.forEach((b) => {
-  const k = b.dataset.k;
-  b.addEventListener("pointerdown", (e) => { e.preventDefault(); sfx.unlock(); keys[k] = true; b.classList.add("down"); setTimeout(() => { keys[k] = false; b.classList.remove("down"); }, k === "Space" ? 400 : 120); });
   b.addEventListener("keydown", (e) => e.preventDefault());
-});
-addEventListener("keydown", (e) => { const b = trickBtns.find((x) => x.dataset.k === e.code); if (b) b.classList.add("down"); });
-addEventListener("keyup", (e) => { const b = trickBtns.find((x) => x.dataset.k === e.code); if (b) b.classList.remove("down"); });
-function setTouchUI(on) {
-  $("touch").classList.toggle("show", on);
-  document.body.classList.toggle("touchmode", on);
-  $("btnTouch").classList.toggle("on", on);
 }
+document.querySelectorAll(".tb").forEach(holdButton);
+const trickBtns = [...document.querySelectorAll("#tricks button")];
+trickBtns.forEach(holdButton);
+function setTouchUI(on) { $("touch").classList.toggle("show", on); document.body.classList.toggle("touchmode", on); $("btnTouch").classList.toggle("on", on); }
 let touchUI = isTouch; setTouchUI(touchUI);
+function skip() { skipIntro = true; scene.camera.cancelFlight(); }
+$("skip").onclick = skip;
+$("prompt").onclick = () => { sfx.unlock(); dive(); };
+$("btnAgain").onclick = () => { sfx.unlock(); restart(); };
 $("btnTouch").onclick = () => { touchUI = !touchUI; setTouchUI(touchUI); sfx.unlock(); sfx.blip(880); };
 $("btnQuality").onclick = () => { turbo = !turbo; applyQuality(); sfx.unlock(); sfx.blip(740); };
-$("btnRespawn").onclick = () => { sfx.unlock(); respawn(); };
+$("btnRespawn").onclick = () => { sfx.unlock(); restart(); };
 $("btnMute").onclick = () => { sfx.unlock(); sfx.setMuted(!sfx.muted); $("btnMute").textContent = "Sound: " + (sfx.muted ? "Off" : "On"); $("btnMute").classList.toggle("on", sfx.muted); };
-document.querySelectorAll(".city").forEach((b) => b.onclick = () => { sfx.unlock(); b.blur(); spawnCity(b.dataset.city); });
+document.querySelectorAll(".city").forEach((b) => b.onclick = () => { sfx.unlock(); b.blur(); spawnCity(b.dataset.city, true); });
 document.querySelectorAll("#topbar button").forEach((b) => b.addEventListener("keydown", (e) => { if (e.code === "Space") e.preventDefault(); }));
 
 // ------------------------------------------------------------------ audio (Web Audio, synthesized)
 const sfx = (() => {
-  let ctx = null, master = null, noiseBuf = null, thr = null;
+  let ctx = null, master = null, noiseBuf = null, thr = null, drone = null;
   const api = { muted: false };
   function unlock() {
     if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
@@ -977,12 +1056,17 @@ const sfx = (() => {
     master = ctx.createGain(); master.gain.value = api.muted ? 0 : 0.55; master.connect(ctx.destination);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    // looping thruster: noise → bandpass → gain
     const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
     const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 420; bp.Q.value = 0.7;
     const g = ctx.createGain(); g.gain.value = 0;
     src.connect(bp); bp.connect(g); g.connect(master); src.start();
     thr = { g, bp };
+    // low cinematic drone for the intro
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), dg = ctx.createGain(), lp = ctx.createBiquadFilter();
+    o1.type = "sawtooth"; o2.type = "sawtooth"; o1.frequency.value = 55; o2.frequency.value = 82.6; lp.type = "lowpass"; lp.frequency.value = 380; dg.gain.value = 0;
+    o1.connect(lp); o2.connect(lp); lp.connect(dg); dg.connect(master); o1.start(); o2.start();
+    drone = dg;
+    if (S.mode === "intro") api.drone(true);
   }
   function noise(dur, f0, f1, vol, type = "lowpass") {
     if (!ctx) return; const t = ctx.currentTime;
@@ -991,22 +1075,25 @@ const sfx = (() => {
     const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + dur + 0.05);
   }
-  function tone(type, f0, f1, dur, vol) {
-    if (!ctx) return; const t = ctx.currentTime;
+  function tone(type, f0, f1, dur, vol, delay = 0) {
+    if (!ctx) return; const t = ctx.currentTime + delay;
     const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, ctx.currentTime); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
   }
   api.unlock = unlock;
   api.leap = (v = 1) => { noise(0.7, 3000, 300, 0.5 * v, "bandpass"); tone("sawtooth", 140, 520, 0.45, 0.12 * v); tone("sine", 220, 880, 0.3, 0.15 * v); };
   api.whoosh = (name) => { noise(name === "slide" ? 0.8 : 0.45, name === "slide" ? 1800 : 600, name === "slide" ? 400 : 2600, 0.3, "bandpass"); };
   api.thud = (k) => { tone("sine", 120, 40, 0.3, 0.35 * (0.3 + k)); noise(0.18, 900, 120, 0.25 * (0.3 + k)); };
+  api.crash = () => { noise(1.2, 1200, 60, 0.7); tone("sawtooth", 220, 40, 0.9, 0.2); };
   api.step = () => { noise(0.07, 2200, 500, 0.12, "bandpass"); };
   api.blip = (f) => { tone("square", f, f * 1.5, 0.12, 0.06); };
-  api.update = (on) => {
+  api.chime = (kind) => { const b = kind === "river" ? 784 : kind === "bridge" ? 698 : 587; tone("sine", b, b, 0.25, 0.2); tone("sine", b * 1.5, b * 1.5, 0.35, 0.16, 0.08); tone("triangle", b * 2, b * 2, 0.4, 0.08, 0.16); };
+  api.drone = (on) => { if (drone) drone.gain.setTargetAtTime(on ? 0.18 : 0, ctx.currentTime, on ? 1.2 : 0.8); };
+  api.update = (lvl) => {
     if (!thr) return; const t = ctx.currentTime;
-    thr.g.gain.setTargetAtTime(on ? 0.4 : 0, t, on ? 0.04 : 0.12);
-    thr.bp.frequency.setTargetAtTime(on ? 380 + Math.random() * 120 : 300, t, 0.05);
+    thr.g.gain.setTargetAtTime(lvl * 0.45, t, lvl > 0.2 ? 0.05 : 0.15);
+    thr.bp.frequency.setTargetAtTime(300 + lvl * 250 + Math.random() * 80, t, 0.05);
   };
   api.setMuted = (m) => { api.muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 0.55, ctx.currentTime, 0.02); };
   return api;
@@ -1014,18 +1101,18 @@ const sfx = (() => {
 
 // ------------------------------------------------------------------ UI helpers
 let flashT = 0;
-function flash(text) { const m = $("msg"); m.textContent = text; m.style.opacity = 1; clearTimeout(flashT); flashT = setTimeout(() => m.style.opacity = 0, 1800); }
+function flash(text) { const m = $("msg"); m.textContent = text; m.style.opacity = 1; clearTimeout(flashT); flashT = setTimeout(() => m.style.opacity = 0, 2000); }
 function showLoading(on, text) { const l = $("loading"); if (text) $("loadText").textContent = text; l.classList.toggle("hide", !on); }
 
 // ------------------------------------------------------------------ boot
 (async () => {
   try {
     if (!scene.clampToHeightSupported) throw new Error("This browser lacks depth-texture support needed for rooftop sampling.");
-    await loadTiles();
+    await Promise.all([loadTiles(), loadTerrain()]);
     applyQuality();
     $("loadText").textContent = "Building runner…";
     await createRunner();
-    await spawnCity("tokyo");
+    await spawnCity("brisbane", true);
   } catch (err) {
     console.error(err);
     showLoading(true, "Error: " + (err && err.message ? err.message : err));
