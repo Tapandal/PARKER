@@ -70,7 +70,7 @@
 <div id="cesiumContainer"></div>
 
 <div id="topbar">
-  <span id="title">ROOFTOP RUNNER <small id="ver">v2 · tricks</small></span>
+  <span id="title">ROOFTOP RUNNER <small id="ver">v3 · sharp</small></span>
   <button class="city" data-city="tokyo">Tokyo</button>
   <button class="city" data-city="brisbane">Brisbane</button>
   <button class="city" data-city="berlin">Berlin</button>
@@ -190,10 +190,11 @@ async function loadTiles() {
   $("loadText").textContent = "Streaming Google Photorealistic 3D Tiles…";
   tileset = await Cesium.createGooglePhotorealistic3DTileset(undefined, {
     // Streaming tuned for a street-level camera: sharp nearby, cheaper far away.
-    maximumScreenSpaceError: 10,
+    maximumScreenSpaceError: 8,
     dynamicScreenSpaceError: true,          // lower detail toward the horizon
     foveatedScreenSpaceError: true,         // edges of the screen load after the centre
-    foveatedConeSize: 0.3,
+    foveatedConeSize: 0.5,                  // wide sharp cone in the middle of the screen
+    foveatedMinimumScreenSpaceErrorRelaxation: 0,
     foveatedTimeDelay: 0.1,
     skipLevelOfDetail: true,                // jump straight to the needed level
     baseScreenSpaceError: 1024,
@@ -202,9 +203,8 @@ async function loadTiles() {
     immediatelyLoadDesiredLevelOfDetail: false,
     loadSiblings: false,
     preferLeaves: false,                    // show coarse tiles first, refine after
-    progressiveResolutionHeightFraction: 0.5,
     cullRequestsWhileMoving: true,
-    cullRequestsWhileMovingMultiplier: 60,
+    cullRequestsWhileMovingMultiplier: 10,  // the follow camera is always moving; cull gently
     preloadWhenHidden: false,
     preloadFlightDestinations: true,
     cacheBytes: 1024 * 1024 * 1024,
@@ -218,11 +218,12 @@ async function loadTiles() {
 // ------------------------------------------------------------------ quality toggle
 let turbo = isTouch;
 function applyQuality() {
-  if (tileset) tileset.maximumScreenSpaceError = turbo ? 20 : 10;
+  // Tile detail stays high in both modes (blurry nearby tiles look worse than a softer image).
+  if (tileset) tileset.maximumScreenSpaceError = turbo ? 10 : 8;
   const dpr = window.devicePixelRatio || 1;
-  // Turbo: 85% of CSS-pixel resolution. High: native device pixels, capped at 1.5x.
+  // Turbo: CSS-pixel resolution. High: native device pixels, capped at 1.5x.
   viewer.useBrowserRecommendedResolution = turbo;
-  viewer.resolutionScale = turbo ? 0.85 : Math.min(1, 1.5 / dpr);
+  viewer.resolutionScale = turbo ? 1 : Math.min(1, 1.5 / dpr);
   scene.msaaSamples = 1; // MSAA breaks model silhouettes, so keep it off
   $("btnQuality").textContent = "Mode: " + (turbo ? "Turbo" : "High");
   $("btnQuality").classList.toggle("on", turbo);
@@ -453,6 +454,11 @@ async function spawnCity(key) {
     const [lo, la] = offsetLL(lon, lat, (i - (N - 1) / 2) * STEP, (j - (N - 1) / 2) * STEP);
     pts.push(C3.fromRadians(lo, la, 0));
   }
+  // a wider ring to find street level, so we know when the runner has fallen off the roofs
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * 2 * Math.PI, [lo, la] = offsetLL(lon, lat, Math.sin(a) * 70, Math.cos(a) * 70);
+    pts.push(C3.fromRadians(lo, la, 0));
+  }
   showLoading(true, "Scanning rooftops in " + city.name + "…");
   let results = null;
   try {
@@ -463,12 +469,15 @@ async function spawnCity(key) {
   } catch (e) { console.warn(e); }
   if (my !== spawnToken) return;
   let best = null;
-  if (results) for (const r of results) {
-    if (!r) continue; const c = Cesium.Cartographic.fromCartesian(r);
-    if (!best || c.height > best.height) best = c;
-  }
+  let low = Infinity;
+  if (results) results.forEach((r, i) => {
+    if (!r) return; const c = Cesium.Cartographic.fromCartesian(r);
+    low = Math.min(low, c.height);
+    if (i < N * N && (!best || c.height > best.height)) best = c;
+  });
   if (!best) { best = new Cesium.Cartographic(lon, lat, 120); flash("Rooftop scan timed out, dropping in from above"); }
   S.spawn = { lon: best.longitude, lat: best.latitude, h: best.height + 0.05 };
+  S.streetH = low < best.height - 12 ? low : undefined;
   resetPlayer();
   camYaw = 0; camPitch = 0.28; camPos = null;
   // Put the gameplay camera in place, then wait for the street-level tiles to stream in
@@ -500,6 +509,7 @@ async function spawnCity(key) {
 function resetPlayer() {
   Object.assign(S, { lon: S.spawn.lon, lat: S.spawn.lat, h: S.spawn.h, ve: 0, vn: 0, vz: 0, grounded: true, fuel: 1, airTime: 0, noGroundTime: 0, thrusting: false, trick: null, wall: null, pendingAir: [], combo: 0 });
   refined = { lon: S.spawn.lon, lat: S.spawn.lat, h: S.spawn.h - 0.05 };
+  S.lastRoof = { ...S.spawn }; S.rescueT = 0; gCache = null;
   trailPts.length = 0; trail.show = false;
 }
 function respawn() { if (!S.spawn) return; resetPlayer(); camPos = null; flash("Respawned"); sfx.blip(520); }
@@ -540,6 +550,16 @@ function step(dt, now) {
     spin: pressed("KeyF"), roll: pressed("KeyC"),
   };
   for (const k of TRACKED) prevKeys[k] = !!keys[k];
+
+  // fell to the street: hop back up to the last rooftop you stood on
+  if (S.rescueT > 0) {
+    S.rescueT -= dt;
+    if (S.rescueT <= 0 && S.lastRoof) {
+      Object.assign(S, { lon: S.lastRoof.lon, lat: S.lastRoof.lat, h: S.lastRoof.h + 0.05, ve: 0, vn: 0, vz: 0, grounded: true, trick: null, wall: null });
+      refined = { lon: S.lon, lat: S.lat, h: S.lastRoof.h }; gCache = null; camPos = null; trailPts.length = 0;
+      sfx.blip(620);
+    }
+  }
 
   // input → desired horizontal direction relative to camera yaw
   let ix = 0, iy = 0;
@@ -623,6 +643,7 @@ function step(dt, now) {
       const diff = g - S.h;
       S.h += Math.abs(diff) < 0.02 ? diff : diff * Math.min(1, dt * 18);
       S.groundH = g;
+      if (S.streetH === undefined || S.h > S.streetH + 10) S.lastRoof = { lon: S.lon, lat: S.lat, h: S.h };
     }
     S.clearance = S.groundH !== undefined ? Math.max(0, S.h - S.groundH) : 0;
     if (moving && !sliding && !rolling) {
@@ -711,6 +732,9 @@ function land(g, soft) {
     if (prog > 0.72) air.push(n); else { flash("Sketchy!"); S.combo = 0; air.length = 0; }
   }
   for (const n of air) awardTrick(n);
+  if (S.streetH !== undefined && g < S.streetH + 8 && S.lastRoof && S.lastRoof.h > g + 15 && !(S.rescueT > 0)) {
+    S.rescueT = 1.2; flash("Street level! Back to the rooftops…");
+  }
   const hard = impact > 8.5 || keys.KeyC;
   if (hard && !soft && !S.trick) {
     startTrick("roll");                                   // roll keeps momentum
@@ -722,6 +746,7 @@ function land(g, soft) {
 // ------------------------------------------------------------------ visuals per frame
 const mtx = new M4(), rotTmp = new M3(), nodeMat = new M4(), trickM = new M4();
 const tmpA = new C3(), tmpB = new C3();
+let camFrame = 0, camNeed = 0;
 const ease = (x) => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
 // Returns body rotation (axis, angle, pivot) and limb pose for the current trick.
 function trickPose(now) {
@@ -817,6 +842,14 @@ function updateVisuals(dt, now) {
   const dist = P.camDist * camZoom;
   const shoulder = comb(new C3(), F.p, F.u, P.camHeight, cr, P.camRight);
   const desired = comb(new C3(), shoulder, cf, -Math.cos(camPitch) * dist, F.u, Math.sin(camPitch) * dist);
+  // keep the camera out of street canyons and walls: never below the surface under it
+  if (++camFrame % 3 === 0) {
+    const c = Cesium.Cartographic.fromCartesian(desired);
+    const g = sampleGround(c.longitude, c.latitude, c.height);
+    camNeed = g === undefined ? 0 : g + 1.2 - c.height;
+  }
+  if (camNeed > 6) C3.lerp(shoulder, desired, 0.3, desired);       // wall behind: pull in close
+  else if (camNeed > 0) comb(desired, desired, F.u, camNeed);        // low ground: lift up
   if (!camPos) camPos = C3.clone(desired);
   else C3.lerp(camPos, desired, 1 - Math.exp(-dt * 12), camPos);
   const look = comb(new C3(), F.p, F.u, P.camHeight - 0.15, cr, P.camRight * 0.9, cf, 3);
@@ -849,7 +882,7 @@ function updateHUD(dt) {
   if (fpsAcc > 0.5) {
     const fps = fpsN / fpsAcc; $("hFps").textContent = Math.round(fps); fpsAcc = 0; fpsN = 0;
     // High mode running slow for ~4 s → drop to Turbo automatically
-    if (!turbo && S.ready && !S.frozen) { slowSecs = fps < 28 ? slowSecs + 0.5 : 0; if (slowSecs >= 4) { turbo = true; applyQuality(); flash("Low FPS: switched to Turbo mode"); slowSecs = 0; } }
+    if (!turbo && S.ready && !S.frozen) { slowSecs = fps < 22 ? slowSecs + 0.5 : 0; if (slowSecs >= 4) { turbo = true; applyQuality(); flash("Low FPS: switched to Turbo mode"); slowSecs = 0; } }
   }
 }
 
@@ -888,7 +921,7 @@ canvas.addEventListener("pointermove", (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   const k = e.pointerType === "touch" ? 0.007 : 0.005;
   camYaw += (e.clientX - drag.x) * k;
-  camPitch = Cesium.Math.clamp(camPitch + (e.clientY - drag.y) * k * 0.8, -0.35, 1.35);
+  camPitch = Cesium.Math.clamp(camPitch + (e.clientY - drag.y) * k * 0.8, -0.05, 1.35);
   drag.x = e.clientX; drag.y = e.clientY;
 });
 const endDrag = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
