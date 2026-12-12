@@ -49,6 +49,10 @@
   #tU { left:84px; bottom:164px; } #tD { left:84px; bottom:24px; } #tL { left:14px; bottom:94px; } #tR { left:154px; bottom:94px; }
   #tJ { right:22px; bottom:40px; width:104px; height:104px; font-size:15px; border-color:var(--or); color:#ffd3a0; }
   #tJ.down { background:rgba(255,154,46,.45); }
+  .tk { width:56px; height:56px; font-size:12px; border-color:rgba(255,255,255,.5); }
+  #tE { right:136px; bottom:40px; } #tQ { right:142px; bottom:100px; } #tF { right:84px; bottom:154px; } #tC { right:22px; bottom:154px; }
+  #loading.peek { background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,0) 40%); justify-content:flex-start; padding-top:110px; }
+  #loading.peek .t { display:none; }
   body.touchmode #help { display:none; }
   #msg { position:fixed; left:50%; top:22%; transform:translateX(-50%); z-index:11; font-size:20px; font-weight:800; color:#fff;
     text-shadow:0 0 12px rgba(39,243,255,.9); opacity:0; transition:opacity .3s; pointer-events:none; text-align:center; }
@@ -78,6 +82,8 @@
   <div class="row"><span class="k">Roof clearance</span><span class="v" id="hClr">–</span></div>
   <div class="row"><span class="k">Jet fuel</span><span class="v" id="hFuel">100%</span></div>
   <div id="fuelbar"><div id="fuel"></div></div>
+  <div class="row"><span class="k">Style</span><span class="v" id="hStyle">0</span></div>
+  <div class="row"><span class="k">Combo</span><span class="v" id="hCombo">–</span></div>
   <div class="row"><span class="k">FPS</span><span class="v" id="hFps">–</span></div>
   <div id="status">Loading…</div>
 </div>
@@ -86,6 +92,9 @@
   <b>W A S D</b> run &nbsp; <b>Shift</b> sprint<br>
   <b>Space</b> jet leap, hold to thrust<br>
   <b>Drag</b> orbit camera, <b>wheel</b> zoom<br>
+  <b>E</b> front flip &nbsp; <b>Q</b> back flip<br>
+  <b>F</b> 360 twist &nbsp; <b>C</b> slide / roll<br>
+  Run at a low wall to <b>vault</b>, a tall one to <b>wall run</b> (Space kicks off)<br>
   <b>R</b> respawn &nbsp; <b>T</b> Turbo/High
 </div>
 
@@ -95,6 +104,10 @@
   <button class="tb" id="tL" data-k="KeyA">◀</button>
   <button class="tb" id="tR" data-k="KeyD">▶</button>
   <button class="tb" id="tJ" data-k="Space">JET<br>LEAP</button>
+  <button class="tb tk" id="tE" data-k="KeyE">FLIP</button>
+  <button class="tb tk" id="tQ" data-k="KeyQ">BACK</button>
+  <button class="tb tk" id="tF" data-k="KeyF">SPIN</button>
+  <button class="tb tk" id="tC" data-k="KeyC">ROLL</button>
 </div>
 
 <div id="msg"></div>
@@ -122,9 +135,9 @@ const CITIES = {
   rajkot:   { name: "Rajkot · 150ft Ring Rd, Nana Mava", lat: 22.2743,     lon: 70.7646 },
 };
 const P = {
-  walk: 4.6, sprint: 8.5, accel: 14,
+  walk: 6.5, sprint: 10.5, accel: 14,
   gravity: 4.2,            // low gravity (m/s²)
-  leapUp: 8.8, leapFwd: 15, // initial leap impulse
+  leapUp: 9.2, leapFwd: 16, // initial leap impulse
   thrustUp: 7.2, thrustFwd: 6, maxAirSpeed: 21,
   fuelDrain: 0.38, fuelRecharge: 0.55,
   airControl: 5,
@@ -150,47 +163,50 @@ scene.fog.enabled = true;
 scene.skyAtmosphere.show = true;
 scene.highDynamicRange = false;
 scene.screenSpaceCameraController.enableInputs = false;
-scene.camera.frustum.near = 0.2;
+scene.camera.frustum.near = 0.3;
 viewer.clock.shouldAnimate = false;
 // Keep the runner lit regardless of local time: a light that follows the camera.
 const light = new Cesium.DirectionalLight({ direction: new Cesium.Cartesian3(0, 0, -1), intensity: 2.0 });
 scene.light = light;
 
-let tileset = null;
+let tileset = null, tileQueue = 0;
 async function loadTiles() {
   $("loadText").textContent = "Streaming Google Photorealistic 3D Tiles…";
   tileset = await Cesium.createGooglePhotorealistic3DTileset(undefined, {
-    dynamicScreenSpaceError: true,
-    dynamicScreenSpaceErrorDensity: 2.0e-4,
-    dynamicScreenSpaceErrorFactor: 24,
-    foveatedScreenSpaceError: true,
-    foveatedConeSize: 0.2,
-    foveatedTimeDelay: 0.15,
-    skipLevelOfDetail: true,
+    // Streaming tuned for a street-level camera: sharp nearby, cheaper far away.
+    maximumScreenSpaceError: 8,
+    dynamicScreenSpaceError: true,          // lower detail toward the horizon
+    foveatedScreenSpaceError: true,         // edges of the screen load after the centre
+    foveatedConeSize: 0.3,
+    foveatedTimeDelay: 0.1,
+    skipLevelOfDetail: true,                // jump straight to the needed level
     baseScreenSpaceError: 1024,
     skipScreenSpaceErrorFactor: 16,
     skipLevels: 1,
     immediatelyLoadDesiredLevelOfDetail: false,
     loadSiblings: false,
+    preferLeaves: false,                    // show coarse tiles first, refine after
+    progressiveResolutionHeightFraction: 0.5,
     cullRequestsWhileMoving: true,
     cullRequestsWhileMovingMultiplier: 60,
     preloadWhenHidden: false,
-    preferLeaves: true,
-    maximumScreenSpaceError: 16,
-    cacheBytes: 768 * 1024 * 1024,
+    preloadFlightDestinations: true,
+    cacheBytes: 1024 * 1024 * 1024,
+    maximumCacheOverflowBytes: 512 * 1024 * 1024,
     shadows: Cesium.ShadowMode.DISABLED,
   });
+  tileset.loadProgress.addEventListener((pending, processing) => { tileQueue = pending + processing; });
   scene.primitives.add(tileset);
 }
 
 // ------------------------------------------------------------------ quality toggle
 let turbo = isTouch;
 function applyQuality() {
-  if (tileset) tileset.maximumScreenSpaceError = turbo ? 28 : 12;
+  if (tileset) tileset.maximumScreenSpaceError = turbo ? 16 : 8;
   const dpr = window.devicePixelRatio || 1;
-  // Turbo: CSS-pixel resolution at 85%. High: native pixels, capped at 1.5x.
+  // Turbo: CSS-pixel resolution. High: native device pixels, capped at 2x.
   viewer.useBrowserRecommendedResolution = turbo;
-  viewer.resolutionScale = turbo ? 0.85 : Math.min(1, 1.5 / dpr);
+  viewer.resolutionScale = turbo ? 1 : Math.min(1, 2 / dpr);
   scene.msaaSamples = 1; // MSAA breaks model silhouettes, so keep it off
   $("btnQuality").textContent = "Mode: " + (turbo ? "Turbo" : "High");
   $("btnQuality").classList.toggle("on", turbo);
@@ -311,7 +327,8 @@ const S = {
   heading: 0,                        // radians clockwise from north
   grounded: true, fuel: 1, leaps: 0, clearance: 0, groundH: undefined,
   airTime: 0, noGroundTime: 0, runPhase: 0, thrusting: false,
-  spawn: null, ready: false, city: null,
+  spawn: null, ready: false, frozen: false, city: null,
+  trick: null, wall: null, pendingAir: [], combo: 0, comboTimer: 0, style: 0, tricks: 0,
 };
 let camYaw = 0, camPitch = 0.28, camZoom = 1, camPos = null;
 const keys = Object.create(null);
@@ -393,13 +410,13 @@ function refineGround(now) {
 let spawnToken = 0;
 async function spawnCity(key) {
   const city = CITIES[key]; const my = ++spawnToken;
-  S.ready = false; S.city = key;
+  S.ready = false; S.frozen = false; S.city = key;
   document.querySelectorAll(".city").forEach(b => b.classList.toggle("on", b.dataset.city === key));
   showLoading(true, "Flying to " + city.name + "…");
   if (runner) runner.show = false;
   thrL.show = thrR.show = trail.show = false; trailPts.length = 0;
   const lon = Cesium.Math.toRadians(city.lon), lat = Cesium.Math.toRadians(city.lat);
-  scene.camera.setView({ destination: C3.fromRadians(lon, lat - 0.000045 * 0, 650), orientation: { heading: 0, pitch: -Cesium.Math.PI_OVER_TWO + 0.01, roll: 0 } });
+  scene.camera.setView({ destination: C3.fromRadians(lon, lat, 450), orientation: { heading: 0, pitch: -Cesium.Math.PI_OVER_TWO + 0.01, roll: 0 } });
 
   // Sample a small grid and pick the highest rooftop point.
   const N = 7, STEP = 6, pts = [];
@@ -425,21 +442,76 @@ async function spawnCity(key) {
   S.spawn = { lon: best.longitude, lat: best.latitude, h: best.height + 0.05 };
   resetPlayer();
   camYaw = 0; camPitch = 0.28; camPos = null;
-  S.ready = true;
+  // Put the gameplay camera in place, then wait for the street-level tiles to stream in
+  // before dropping the runner in (with a progress readout, max ~12 s).
+  S.ready = true; S.frozen = true;
   if (runner) runner.show = true;
+  $("loading").classList.add("peek");
+  const t0 = performance.now();
+  let peak = 1;
+  await new Promise((resolve) => {
+    const tick = () => {
+      if (my !== spawnToken) return resolve();
+      const waited = performance.now() - t0;
+      peak = Math.max(peak, tileQueue);
+      const pct = Math.round(100 * (1 - tileQueue / peak));
+      $("loadText").textContent = "Loading " + city.name + " in detail… " + (tileset && tileset.tilesLoaded ? 100 : pct) + "%";
+      if ((waited > 700 && tileset && tileset.tilesLoaded) || waited > 12000) return resolve();
+      setTimeout(tick, 120);
+    };
+    tick();
+  });
+  if (my !== spawnToken) return;
+  $("loading").classList.remove("peek");
+  S.frozen = false;
   showLoading(false);
   flash(city.name);
   sfx.blip(660);
 }
 function resetPlayer() {
-  Object.assign(S, { lon: S.spawn.lon, lat: S.spawn.lat, h: S.spawn.h, ve: 0, vn: 0, vz: 0, grounded: true, fuel: 1, airTime: 0, noGroundTime: 0, thrusting: false });
+  Object.assign(S, { lon: S.spawn.lon, lat: S.spawn.lat, h: S.spawn.h, ve: 0, vn: 0, vz: 0, grounded: true, fuel: 1, airTime: 0, noGroundTime: 0, thrusting: false, trick: null, wall: null, pendingAir: [], combo: 0 });
   refined = { lon: S.spawn.lon, lat: S.spawn.lat, h: S.spawn.h - 0.05 };
   trailPts.length = 0; trail.show = false;
 }
 function respawn() { if (!S.spawn) return; resetPlayer(); camPos = null; flash("Respawned"); sfx.blip(520); }
 
+// ------------------------------------------------------------------ parkour tricks
+// Each trick is a timed, procedural body animation plus a physics effect.
+const TRICKS = {
+  frontflip: { label: "Front Flip",      dur: 0.72, pts: 100, air: true },
+  backflip:  { label: "Back Flip",       dur: 0.78, pts: 120, air: true },
+  spin:      { label: "360 Twist",       dur: 0.62, pts: 80,  air: true },
+  wallkick:  { label: "Wall Kick Flip",  dur: 0.8,  pts: 150, air: true },
+  vault:     { label: "Speed Vault",     dur: 0.55, pts: 70,  air: true },
+  roll:      { label: "Landing Roll",    dur: 0.6,  pts: 50,  air: false },
+  slide:     { label: "Power Slide",     dur: 0.85, pts: 40,  air: false },
+  wallrun:   { label: "Wall Run",        dur: 0,    pts: 150, air: false },
+};
+function startTrick(name) {
+  S.trick = { name, t: 0, dur: TRICKS[name].dur };
+  sfx.whoosh(name);
+}
+function awardTrick(name, mult = 1) {
+  S.combo += 1; S.comboTimer = 2.2;
+  const pts = Math.round(TRICKS[name].pts * mult * (1 + 0.5 * (S.combo - 1)));
+  S.style += pts; S.tricks++;
+  flash(TRICKS[name].label + (S.combo > 1 ? "  x" + S.combo : "") + "  +" + pts);
+}
+function hop(vz) { S.grounded = false; S.airTime = 0; S.vz = vz; S.h += 0.05; }
+function aheadGround(dist) {
+  const [l, a] = offsetLL(S.lon, S.lat, Math.sin(S.heading) * dist, Math.cos(S.heading) * dist);
+  return { l, a, g: groundAt(l, a, S.h) };
+}
+
 // ------------------------------------------------------------------ physics
 function step(dt, now) {
+  const pressed = (c) => keys[c] && !prevKeys[c];
+  const edge = {
+    jet: pressed("Space"), flip: pressed("KeyE"), back: pressed("KeyQ"),
+    spin: pressed("KeyF"), roll: pressed("KeyC"),
+  };
+  for (const k of TRACKED) prevKeys[k] = !!keys[k];
+
   // input → desired horizontal direction relative to camera yaw
   let ix = 0, iy = 0;
   if (keys.KeyW || keys.ArrowUp) iy += 1;
@@ -447,32 +519,76 @@ function step(dt, now) {
   if (keys.KeyD || keys.ArrowRight) ix += 1;
   if (keys.KeyA || keys.ArrowLeft) ix -= 1;
   const il = Math.hypot(ix, iy); if (il > 0) { ix /= il; iy /= il; }
-  const fe = Math.sin(camYaw), fn = Math.cos(camYaw);       // camera forward (E,N)
-  const re = Math.cos(camYaw), rn = -Math.sin(camYaw);      // camera right
-  const de = fe * iy + re * ix, dn = fn * iy + rn * ix;     // desired dir
+  const fe = Math.sin(camYaw), fn = Math.cos(camYaw);
+  const re = Math.cos(camYaw), rn = -Math.sin(camYaw);
+  const de = fe * iy + re * ix, dn = fn * iy + rn * ix;
   const jet = !!keys.Space;
 
-  if (il > 0) {
+  // advance current trick
+  if (S.trick) {
+    S.trick.t += dt;
+    if (S.trick.t >= S.trick.dur) { const n = S.trick.name; S.trick = null; if (!TRICKS[n].air) awardTrick(n); else S.pendingAir.push(n); }
+  }
+  if (S.comboTimer > 0) { S.comboTimer -= dt; if (S.comboTimer <= 0 && S.grounded) S.combo = 0; }
+
+  // wall run: feet on a facade, running up it
+  if (S.wall) {
+    S.wall.t += dt;
+    const extra = jet && S.fuel > 0;
+    if (extra) S.fuel = Math.max(0, S.fuel - P.fuelDrain * 0.8 * dt);
+    S.vz = 6.5; S.ve = 0; S.vn = 0; S.thrusting = extra;
+    S.h += S.vz * dt;
+    S.runPhase += dt * 14;
+    footstepTimer -= dt * 2.5; if (footstepTimer <= 0) { sfx.step(); footstepTimer = 0.18; }
+    const ah = aheadGround(0.9);
+    if (ah.g !== undefined && ah.g <= S.h + 0.6) {          // reached the top: mantle on
+      S.lon = ah.l; S.lat = ah.a; S.wall = null;
+      awardTrick("wallrun");
+      land(ah.g, true);
+    } else if (S.wall.t > (extra ? 1.9 : 1.05) || edge.jet) {   // kick off backwards with a flip
+      S.wall = null; S.heading += Math.PI;
+      S.ve = Math.sin(S.heading) * 10; S.vn = Math.cos(S.heading) * 10; S.vz = 8;
+      startTrick("wallkick"); sfx.leap();
+    }
+    return;
+  }
+
+  if (il > 0 && !(S.trick && S.trick.name === "slide")) {
     const target = Math.atan2(de, dn);
     S.heading += angDiff(S.heading, target) * Math.min(1, dt * 12);
   }
 
   if (S.grounded) {
     S.fuel = Math.min(1, S.fuel + P.fuelRecharge * dt);
-    const spd = (keys.ShiftLeft || keys.ShiftRight) ? P.sprint : P.walk;
-    S.ve += (de * spd - S.ve) * Math.min(1, dt * 10);
-    S.vn += (dn * spd - S.vn) * Math.min(1, dt * 10);
-    // candidate move
+    const sliding = S.trick && S.trick.name === "slide";
+    const rolling = S.trick && S.trick.name === "roll";
+    if (sliding || rolling) {
+      const f = Math.exp(-dt * (sliding ? 1.1 : 0.8));
+      S.ve *= f; S.vn *= f;
+    } else {
+      const spd = (keys.ShiftLeft || keys.ShiftRight) ? P.sprint : P.walk;
+      S.ve += (de * spd - S.ve) * Math.min(1, dt * 10);
+      S.vn += (dn * spd - S.vn) * Math.min(1, dt * 10);
+    }
+    const hsp = Math.hypot(S.ve, S.vn);
     const [nl, na] = offsetLL(S.lon, S.lat, S.ve * dt, S.vn * dt);
-    const moving = Math.hypot(S.ve, S.vn) > 0.05;
+    const moving = hsp > 0.05;
     const g = moving ? groundAt(nl, na, S.h) : groundAt(S.lon, S.lat, S.h);
     if (g === undefined) {
       if (moving) { S.lon = nl; S.lat = na; }
     } else if (g - S.h > P.stepUp) {
-      S.ve *= -0.1; S.vn *= -0.1;                       // wall: block
+      const rise = g - S.h;
+      if (hsp > 3 && rise <= 2.6 && !S.trick) {           // low obstacle: vault it
+        const fwd = Math.max(hsp, 7);
+        S.ve = Math.sin(S.heading) * fwd; S.vn = Math.cos(S.heading) * fwd;
+        hop(Math.sqrt(2 * P.gravity * (rise + 0.7)));
+        startTrick("vault");
+      } else if (hsp > 3 && !S.trick) {                   // tall wall: run up it
+        startWallRun();
+      } else { S.ve *= -0.1; S.vn *= -0.1; }
     } else if (S.h - g > P.edgeDrop) {
       if (moving) { S.lon = nl; S.lat = na; }
-      S.grounded = false; S.vz = 0; S.airTime = 0;      // walked off an edge
+      S.grounded = false; S.vz = 0; S.airTime = 0;
     } else {
       if (moving) { S.lon = nl; S.lat = na; }
       const diff = g - S.h;
@@ -480,33 +596,50 @@ function step(dt, now) {
       S.groundH = g;
     }
     S.clearance = S.groundH !== undefined ? Math.max(0, S.h - S.groundH) : 0;
-    if (moving) {
-      S.runPhase += dt * Math.hypot(S.ve, S.vn) * 1.9;
-      footstepTimer -= dt * Math.hypot(S.ve, S.vn) / P.walk;
-      if (footstepTimer <= 0) { sfx.step(); footstepTimer = 0.36; }
+    if (moving && !sliding && !rolling) {
+      S.runPhase += dt * hsp * 1.6;
+      footstepTimer -= dt * hsp / P.walk;
+      if (footstepTimer <= 0) { sfx.step(); footstepTimer = 0.32; }
     } else S.runPhase *= Math.max(0, 1 - dt * 8);
-    if (jet && !jetLatch) leap();
+
+    if (S.grounded) {
+      if (edge.jet && !S.trick) leap();
+      else if (!S.trick && (edge.flip || edge.back || edge.spin)) {
+        hop(7.2);                                          // standing trick jump
+        const boost = Math.max(hsp, edge.back ? 2 : 5);
+        const dir = edge.back ? -1 : 1;
+        S.ve = Math.sin(S.heading) * boost * (edge.back ? 0.4 : 1);
+        S.vn = Math.cos(S.heading) * boost * (edge.back ? 0.4 : 1);
+        if (edge.back) { S.ve *= dir; S.vn *= dir; }
+        startTrick(edge.flip ? "frontflip" : edge.back ? "backflip" : "spin");
+        sfx.leap(0.6);
+      } else if (edge.roll && !S.trick && hsp > 3) {
+        const b = 1.25; S.ve *= b; S.vn *= b;
+        startTrick("slide");
+      } else if (edge.roll && !S.trick) startTrick("roll");
+    }
   } else {
-    // airborne: low gravity + thrusters
     S.airTime += dt;
     S.vz -= P.gravity * dt;
     S.thrusting = jet && S.fuel > 0 && S.airTime > 0.08;
     if (S.thrusting) {
       S.fuel = Math.max(0, S.fuel - P.fuelDrain * dt);
       S.vz += P.thrustUp * dt;
-      const fh = Math.sin(S.heading), fnh = Math.cos(S.heading);
-      S.ve += fh * P.thrustFwd * dt; S.vn += fnh * P.thrustFwd * dt;
+      S.ve += Math.sin(S.heading) * P.thrustFwd * dt; S.vn += Math.cos(S.heading) * P.thrustFwd * dt;
     }
     if (il > 0) { S.ve += de * P.airControl * dt; S.vn += dn * P.airControl * dt; }
     const hs = Math.hypot(S.ve, S.vn);
     if (hs > P.maxAirSpeed) { S.ve *= P.maxAirSpeed / hs; S.vn *= P.maxAirSpeed / hs; }
     S.vz = Math.max(S.vz, -30);
+    if (!S.trick && (edge.flip || edge.back || edge.spin))
+      startTrick(edge.flip ? "frontflip" : edge.back ? "backflip" : "spin");
 
     const [nl, na] = offsetLL(S.lon, S.lat, S.ve * dt, S.vn * dt);
     const nh = S.h + S.vz * dt;
     const g = groundAt(nl, na, S.h);
     if (g !== undefined && g > S.h + P.stepUp && g > nh + P.stepUp) {
-      // slammed into a facade: kill horizontal speed, slide down
+      // hit a facade: wall-run up it if pushing forward, otherwise bounce off
+      if ((il > 0 || jet) && !S.trick && hs > 2) { startWallRun(); return; }
       S.ve *= -0.15; S.vn *= -0.15; S.h = nh;
       sfx.thud(0.4);
     } else {
@@ -522,37 +655,78 @@ function step(dt, now) {
     }
     if (S.noGroundTime > 8 || (S.spawn && S.h < S.spawn.h - 600)) { respawn(); return; }
   }
-  jetLatch = jet;
 }
-let jetLatch = false, footstepTimer = 0;
+const TRACKED = ["Space", "KeyE", "KeyQ", "KeyF", "KeyC"];
+const prevKeys = Object.create(null);
+let footstepTimer = 0;
+function startWallRun() {
+  S.wall = { t: 0 }; S.grounded = false; S.trick = null;
+  S.ve = 0; S.vn = 0;
+  sfx.thud(0.25);
+}
 function leap() {
-  S.grounded = false; S.airTime = 0; S.leaps++;
-  S.vz = P.leapUp;
-  const fh = Math.sin(S.heading), fn = Math.cos(S.heading);
+  hop(P.leapUp); S.leaps++;
   const cur = Math.hypot(S.ve, S.vn);
   const fwd = Math.max(P.leapFwd, cur * 1.4);
-  S.ve = fh * fwd; S.vn = fn * fwd;
-  S.h += 0.05;
+  S.ve = Math.sin(S.heading) * fwd; S.vn = Math.cos(S.heading) * fwd;
   sfx.leap();
 }
-function land(g) {
+function land(g, soft) {
   const impact = -S.vz;
   S.h = g; S.vz = 0; S.grounded = true; S.thrusting = false;
-  S.ve *= 0.35; S.vn *= 0.35;
-  sfx.thud(Math.min(1, impact / 12));
+  const air = S.pendingAir.splice(0);
+  if (S.trick && TRICKS[S.trick.name].air) {
+    // landed mid-trick: clean if nearly finished, otherwise a bail into a roll
+    const prog = S.trick.t / S.trick.dur, n = S.trick.name;
+    S.trick = null;
+    if (prog > 0.72) air.push(n); else { flash("Sketchy!"); S.combo = 0; air.length = 0; }
+  }
+  for (const n of air) awardTrick(n);
+  const hard = impact > 8.5 || keys.KeyC;
+  if (hard && !soft && !S.trick) {
+    startTrick("roll");                                   // roll keeps momentum
+    S.ve *= 0.85; S.vn *= 0.85;
+  } else { S.ve *= soft ? 0.3 : 0.5; S.vn *= soft ? 0.3 : 0.5; }
+  sfx.thud(Math.min(1, impact / 12) * (hard ? 0.5 : 1));
 }
 
 // ------------------------------------------------------------------ visuals per frame
-const mtx = new M4(), rotTmp = new M3(), nodeMat = new M4();
+const mtx = new M4(), rotTmp = new M3(), nodeMat = new M4(), trickM = new M4();
 const tmpA = new C3(), tmpB = new C3();
+const ease = (x) => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+// Returns body rotation (axis, angle, pivot) and limb pose for the current trick.
+function trickPose(now) {
+  const run = Math.sin(S.runPhase);
+  let pose = { axis: null, ang: 0, piv: [0, 0, 0.95], legL: run * 0.75, legR: -run * 0.75, armL: -run * 0.65, armR: run * 0.65, armSpread: 0 };
+  if (!S.grounded && !S.trick && !S.wall) Object.assign(pose, { legL: 0.5 + Math.sin(now * 0.006) * 0.08, legR: -0.2, armL: -0.9, armR: -0.9 });
+  if (S.wall) {
+    const r = Math.sin(S.runPhase);
+    return Object.assign(pose, { axis: "y", ang: -0.45, piv: [0, 0, 0], legL: -r * 1.1 - 0.3, legR: r * 1.1 - 0.3, armL: r * 0.9, armR: -r * 0.9 });
+  }
+  if (!S.trick) return pose;
+  const k = Math.min(1, S.trick.t / S.trick.dur), e = ease(k);
+  const tuck = Math.sin(Math.PI * k);
+  switch (S.trick.name) {
+    case "frontflip": return Object.assign(pose, { axis: "y", ang: 2 * Math.PI * e, legL: -1.5 * tuck, legR: -1.5 * tuck, armL: -1.2 * tuck, armR: -1.2 * tuck });
+    case "backflip":
+    case "wallkick":  return Object.assign(pose, { axis: "y", ang: -2 * Math.PI * e, legL: -1.4 * tuck, legR: -1.4 * tuck, armL: -2.6 * tuck, armR: -2.6 * tuck });
+    case "spin":      return Object.assign(pose, { axis: "z", ang: 2 * Math.PI * e, legL: -0.3 * tuck, legR: 0.2 * tuck, armL: 0, armR: 0, armSpread: 1.4 * tuck });
+    case "vault":     return Object.assign(pose, { axis: "x", ang: 0.7 * tuck, legL: -1.3 * tuck, legR: -1.0 * tuck, armL: -0.4, armR: 0.6 * tuck });
+    case "roll":      return Object.assign(pose, { axis: "y", ang: 2 * Math.PI * e, piv: [0, 0, 0.45], legL: -1.8 * tuck, legR: -1.8 * tuck, armL: -1.4 * tuck, armR: -1.4 * tuck });
+    case "slide": {
+      const lean = Math.min(1, k * 6) * Math.min(1, (1 - k) * 5);
+      return Object.assign(pose, { axis: "y", ang: -1.15 * lean, piv: [0, 0, 0], legL: -0.15 * lean, legR: -0.7 * lean, armL: 0.9 * lean, armR: 0.5 * lean });
+    }
+  }
+  return pose;
+}
 function updateVisuals(dt, now) {
   const F = frameAt(S.lon, S.lat, S.h);
   const sh = Math.sin(S.heading), ch = Math.cos(S.heading);
   const fwd = comb(new C3(), C3.ZERO, F.n, ch, F.e, sh);
   const right = comb(new C3(), C3.ZERO, F.e, ch, F.n, -sh);
   const left = C3.negate(right, new C3());
-  // lean while flying
-  const lean = S.grounded ? 0 : Math.min(0.35, Math.hypot(S.ve, S.vn) / 60);
+  const lean = (S.grounded || S.trick || S.wall) ? 0 : Math.min(0.35, Math.hypot(S.ve, S.vn) / 60);
   const cl = Math.cos(lean), sl = Math.sin(lean);
   const fX = comb(new C3(), C3.ZERO, fwd, cl, F.u, -sl);
   const fZ = comb(new C3(), C3.ZERO, F.u, cl, fwd, sl);
@@ -560,22 +734,29 @@ function updateVisuals(dt, now) {
   M4.setColumn(mtx, 1, new Cesium.Cartesian4(left.x, left.y, left.z, 0), mtx);
   M4.setColumn(mtx, 2, new Cesium.Cartesian4(fZ.x, fZ.y, fZ.z, 0), mtx);
   M4.setColumn(mtx, 3, new Cesium.Cartesian4(F.p.x, F.p.y, F.p.z, 1), mtx);
+
+  // whole-body trick rotation about a pivot: M = base · T(p) · R · T(-p)
+  const pose = trickPose(now);
+  if (pose.axis) {
+    const R = pose.axis === "y" ? M3.fromRotationY(pose.ang, rotTmp) : pose.axis === "x" ? M3.fromRotationX(pose.ang, rotTmp) : M3.fromRotationZ(pose.ang, rotTmp);
+    const p = new C3(...pose.piv);
+    const rp = M3.multiplyByVector(R, p, new C3());
+    M4.fromRotationTranslation(R, C3.subtract(p, rp, new C3()), trickM);
+    M4.multiplyTransformation(mtx, trickM, mtx);
+  }
   if (runner) M4.clone(mtx, runner.modelMatrix);
 
-  // limb animation
   if (runnerReady) {
-    let legA, armA;
-    if (S.grounded) { const s = Math.sin(S.runPhase); legA = s * 0.75; armA = -s * 0.65; }
-    else { legA = 0.5 + Math.sin(now * 0.006) * 0.08; armA = -0.9; }
-    const set = (name, ang, piv) => {
+    const set = (name, ang, spread, piv) => {
       const n = nodeRefs[name]; if (!n) return;
       M3.fromRotationY(ang, rotTmp);
+      if (spread) M3.multiply(M3.fromRotationX(spread, new M3()), rotTmp, rotTmp);
       n.matrix = M4.fromRotationTranslation(rotTmp, piv, nodeMat);
     };
-    set("legL", legA, new C3(0, 0.1, 0.9));
-    set("legR", S.grounded ? -legA : -0.2, new C3(0, -0.1, 0.9));
-    set("armL", armA, new C3(0, 0.27, 1.48));
-    set("armR", S.grounded ? -armA : -0.9, new C3(0, -0.27, 1.48));
+    set("legL", pose.legL, 0, new C3(0, 0.1, 0.9));
+    set("legR", pose.legR, 0, new C3(0, -0.1, 0.9));
+    set("armL", pose.armL, pose.armSpread, new C3(0, 0.27, 1.48));
+    set("armR", pose.armR, -pose.armSpread, new C3(0, -0.27, 1.48));
   }
 
   // thruster points (model local nozzle offsets)
@@ -592,7 +773,7 @@ function updateVisuals(dt, now) {
   const mid = M4.multiplyByPoint(mtx, new C3(-0.3, 0, 0.95), new C3());
   if (!S.grounded) {
     const last = trailPts[trailPts.length - 1];
-    if (!last || C3.distance(last, mid) > 0.35) trailPts.push(mid);
+    if (!last || C3.distance(last, mid) > 0.3) trailPts.push(mid);
     if (trailPts.length > 90) trailPts.shift();
   } else if (trailPts.length) {
     trailPts.splice(0, Math.max(1, Math.ceil(trailPts.length * dt * 3)));
@@ -600,7 +781,7 @@ function updateVisuals(dt, now) {
   if (trailPts.length >= 2) { trail.positions = trailPts.concat([mid]); trail.show = true; }
   else trail.show = false;
 
-  // camera: over-the-shoulder, orbitable
+  // camera: over-the-shoulder, orbitable (follows the feet frame, not the flipping body)
   const cyS = Math.sin(camYaw), cyC = Math.cos(camYaw);
   const cf = comb(new C3(), C3.ZERO, F.n, cyC, F.e, cyS);
   const cr = comb(new C3(), C3.ZERO, F.e, cyC, F.n, -cyS);
@@ -615,7 +796,6 @@ function updateVisuals(dt, now) {
   const up = C3.cross(rgt, dir, new C3());
   const cam = scene.camera;
   cam.position = camPos; cam.direction = dir; cam.up = up; cam.right = rgt;
-  // light from over the camera shoulder
   light.direction = C3.normalize(comb(new C3(), C3.ZERO, dir, 1, F.u, -0.6, rgt, 0.3), new C3());
 }
 
@@ -632,8 +812,11 @@ function updateHUD(dt) {
   $("hFuel").textContent = Math.round(S.fuel * 100) + "%";
   $("fuel").style.width = (S.fuel * 100).toFixed(0) + "%";
   const st = $("status");
-  st.textContent = S.grounded ? "GROUNDED" : (S.thrusting ? "JET LEAP · THRUST" : "JET LEAP");
+  st.textContent = S.wall ? "WALL RUN" : S.trick ? TRICKS[S.trick.name].label.toUpperCase()
+    : S.grounded ? "GROUNDED" : (S.thrusting ? "JET LEAP · THRUST" : "JET LEAP");
   st.classList.toggle("air", !S.grounded);
+  $("hStyle").textContent = S.style;
+  $("hCombo").textContent = S.combo > 1 ? "x" + S.combo : "–";
   if (fpsAcc > 0.5) { $("hFps").textContent = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
 }
 
@@ -643,15 +826,14 @@ viewer.clock.onTick.addEventListener(() => {
   const now = performance.now();
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   if (!S.ready) return;
-  step(dt, now);
-  refineGround(now);
+  if (!S.frozen) { step(dt, now); refineGround(now); }
   updateVisuals(dt, now);
   updateHUD(dt);
   sfx.update(S.thrusting);
 });
 
 // ------------------------------------------------------------------ input
-const GAME_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "ShiftLeft", "ShiftRight"]);
+const GAME_KEYS = new Set(["KeyE", "KeyQ", "KeyF", "KeyC", "KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "ShiftLeft", "ShiftRight"]);
 addEventListener("keydown", (e) => {
   if (GAME_KEYS.has(e.code)) { keys[e.code] = true; e.preventDefault(); }
   if (e.code === "KeyR" && !e.repeat) respawn();
@@ -741,7 +923,8 @@ const sfx = (() => {
     o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
   }
   api.unlock = unlock;
-  api.leap = () => { noise(0.7, 3000, 300, 0.5, "bandpass"); tone("sawtooth", 140, 520, 0.45, 0.12); tone("sine", 220, 880, 0.3, 0.15); };
+  api.leap = (v = 1) => { noise(0.7, 3000, 300, 0.5 * v, "bandpass"); tone("sawtooth", 140, 520, 0.45, 0.12 * v); tone("sine", 220, 880, 0.3, 0.15 * v); };
+  api.whoosh = (name) => { noise(name === "slide" ? 0.8 : 0.45, name === "slide" ? 1800 : 600, name === "slide" ? 400 : 2600, 0.3, "bandpass"); };
   api.thud = (k) => { tone("sine", 120, 40, 0.3, 0.35 * (0.3 + k)); noise(0.18, 900, 120, 0.25 * (0.3 + k)); };
   api.step = () => { noise(0.07, 2200, 500, 0.12, "bandpass"); };
   api.blip = (f) => { tone("square", f, f * 1.5, 0.12, 0.06); };
