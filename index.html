@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Rooftop Runner</title>
+<meta name="claude:search" content="A third-person rooftop parkour game played on photorealistic 3D city tiles. Run across real skyscraper roofs with WASD and take long low-gravity jetpack leaps over streets. Includes a city switcher, telemetry HUD, touch controls and synthesized sound.">
+<link href="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+<style>
+  :root { --cy:#27f3ff; --or:#ff9a2e; --bg:rgba(6,14,22,.72); --ink:#e9fbff; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#000; color:var(--ink);
+    font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-user-select:none; user-select:none; }
+  #cesiumContainer { position:fixed; inset:0; touch-action:none; }
+  .cesium-viewer-bottom { opacity:.75; }
+  button { font:inherit; color:var(--ink); background:var(--bg); border:1px solid rgba(39,243,255,.35);
+    border-radius:8px; padding:7px 11px; cursor:pointer; min-height:36px; backdrop-filter:blur(6px); }
+  button:hover { border-color:var(--cy); }
+  button.on { background:rgba(39,243,255,.22); border-color:var(--cy); color:#fff; }
+  button:focus-visible { outline:2px solid var(--cy); outline-offset:2px; }
+  #topbar { position:fixed; top:8px; left:8px; right:8px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; z-index:10; pointer-events:none; }
+  #topbar > * { pointer-events:auto; }
+  #topbar .sep { width:1px; height:26px; background:rgba(255,255,255,.2); margin:0 2px; }
+  #title { font-weight:800; letter-spacing:.02em; color:var(--cy); padding:0 6px; text-shadow:0 0 10px rgba(39,243,255,.7); }
+  #hud { position:fixed; left:8px; top:64px; z-index:10; background:var(--bg); border:1px solid rgba(39,243,255,.3);
+    border-radius:10px; padding:10px 12px; min-width:210px; backdrop-filter:blur(6px); font-variant-numeric:tabular-nums; }
+  #hud .row { display:flex; justify-content:space-between; gap:16px; }
+  #hud .k { opacity:.7; }
+  #hud .v { font-weight:700; }
+  #fuelbar { height:8px; border-radius:4px; background:rgba(255,255,255,.12); margin:6px 0 4px; overflow:hidden; }
+  #fuel { height:100%; width:100%; background:linear-gradient(90deg,var(--or),var(--cy)); box-shadow:0 0 10px var(--cy); }
+  #status { margin-top:6px; font-weight:800; text-align:center; padding:3px; border-radius:6px; background:rgba(39,243,255,.15); }
+  #status.air { background:rgba(255,154,46,.25); color:#ffd3a0; }
+  #help { position:fixed; right:8px; bottom:28px; z-index:10; background:var(--bg); border-radius:10px; padding:8px 12px;
+    font-size:13px; opacity:.85; max-width:260px; border:1px solid rgba(39,243,255,.2); }
+  #help b { color:var(--cy); }
+  #loading { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px;
+    background:radial-gradient(circle at 50% 45%, rgba(4,30,44,.55), rgba(0,0,0,.85)); pointer-events:none; transition:opacity .4s; }
+  #loading.hide { opacity:0; }
+  #loading .t { font-size:22px; font-weight:800; color:var(--cy); text-shadow:0 0 14px rgba(39,243,255,.8); }
+  #loading .s { opacity:.8; }
+  .spin { width:42px; height:42px; border:3px solid rgba(39,243,255,.2); border-top-color:var(--cy); border-radius:50%; animation:sp 0.9s linear infinite; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  #touch { position:fixed; inset:auto 0 0 0; height:0; z-index:12; display:none; }
+  #touch.show { display:block; }
+  .tb { position:fixed; width:64px; height:64px; border-radius:50%; font-size:22px; font-weight:800; display:flex; align-items:center; justify-content:center;
+    background:rgba(6,14,22,.55); border:2px solid rgba(39,243,255,.5); touch-action:none; padding:0; }
+  .tb.down { background:rgba(39,243,255,.35); }
+  #tU { left:84px; bottom:164px; } #tD { left:84px; bottom:24px; } #tL { left:14px; bottom:94px; } #tR { left:154px; bottom:94px; }
+  #tJ { right:22px; bottom:40px; width:104px; height:104px; font-size:15px; border-color:var(--or); color:#ffd3a0; }
+  #tJ.down { background:rgba(255,154,46,.45); }
+  body.touchmode #help { display:none; }
+  #msg { position:fixed; left:50%; top:22%; transform:translateX(-50%); z-index:11; font-size:20px; font-weight:800; color:#fff;
+    text-shadow:0 0 12px rgba(39,243,255,.9); opacity:0; transition:opacity .3s; pointer-events:none; text-align:center; }
+  @media (max-width:640px) { #hud { top:auto; bottom:auto; top:104px; min-width:170px; font-size:12px; padding:7px 9px; } #title { display:none; } button { padding:5px 8px; font-size:13px; } }
+</style>
+</head>
+<body>
+<div id="cesiumContainer"></div>
+
+<div id="topbar">
+  <span id="title">ROOFTOP RUNNER</span>
+  <button class="city" data-city="tokyo">Tokyo</button>
+  <button class="city" data-city="brisbane">Brisbane</button>
+  <button class="city" data-city="berlin">Berlin</button>
+  <button class="city" data-city="rajkot">Rajkot</button>
+  <span class="sep"></span>
+  <button id="btnQuality">Mode: High</button>
+  <button id="btnTouch">Touch UI</button>
+  <button id="btnMute">Sound: On</button>
+  <button id="btnRespawn">Respawn [R]</button>
+</div>
+
+<div id="hud">
+  <div class="row"><span class="k">Altitude</span><span class="v" id="hAlt">–</span></div>
+  <div class="row"><span class="k">Speed</span><span class="v" id="hSpd">–</span></div>
+  <div class="row"><span class="k">Leaps</span><span class="v" id="hLeaps">0</span></div>
+  <div class="row"><span class="k">Roof clearance</span><span class="v" id="hClr">–</span></div>
+  <div class="row"><span class="k">Jet fuel</span><span class="v" id="hFuel">100%</span></div>
+  <div id="fuelbar"><div id="fuel"></div></div>
+  <div class="row"><span class="k">FPS</span><span class="v" id="hFps">–</span></div>
+  <div id="status">Loading…</div>
+</div>
+
+<div id="help">
+  <b>W A S D</b> run &nbsp; <b>Shift</b> sprint<br>
+  <b>Space</b> jet leap, hold to thrust<br>
+  <b>Drag</b> orbit camera, <b>wheel</b> zoom<br>
+  <b>R</b> respawn &nbsp; <b>T</b> Turbo/High
+</div>
+
+<div id="touch">
+  <button class="tb" id="tU" data-k="KeyW">▲</button>
+  <button class="tb" id="tD" data-k="KeyS">▼</button>
+  <button class="tb" id="tL" data-k="KeyA">◀</button>
+  <button class="tb" id="tR" data-k="KeyD">▶</button>
+  <button class="tb" id="tJ" data-k="Space">JET<br>LEAP</button>
+</div>
+
+<div id="msg"></div>
+<div id="loading"><div class="spin"></div><div class="t">Rooftop Runner</div><div class="s" id="loadText">Loading CesiumJS…</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Cesium.js"></script>
+<script>
+// =====================================================================
+//  CESIUM ION ACCESS TOKEN
+// =====================================================================
+const CESIUM_ION_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6IkVjc0JmRWptNXE1UmZ2aDciLCJqdGkiOiI4YzI4NmZlZi0xYjNjLTQ1MDUtYWFkZC0yZTI2ZWY4ZGU3YTUiLCJpZCI6NTY3MTE2LCJpc3MiOiJodHRwczovL2FwaS5jZXNpdW0uY29tIiwiYXVkIjoidW5kZWZpbmVkX2RlZmF1bHQiLCJpYXQiOjE3OTcwNTc4ODh9.ONP3ylSRAhivIPq-M2n6HMFuLxgy1_tyg5I1DHWKcDs";
+// =====================================================================
+
+(function () {
+"use strict";
+const $ = (id) => document.getElementById(id);
+if (typeof Cesium === "undefined") { $("loadText").textContent = "Could not load CesiumJS from the CDN. Check your connection."; return; }
+Cesium.Ion.defaultAccessToken = CESIUM_ION_TOKEN;
+
+// ------------------------------------------------------------------ config
+const CITIES = {
+  tokyo:    { name: "Tokyo · Nishi-Shinjuku",            lat: 35.691265,   lon: 139.692605 },
+  brisbane: { name: "Brisbane · Skytower",               lat: -27.4717111, lon: 153.02861 },
+  berlin:   { name: "Berlin · Potsdamer Platz Kollhoff-Tower", lat: 52.508889, lon: 13.375 },
+  rajkot:   { name: "Rajkot · 150ft Ring Rd, Nana Mava", lat: 22.2743,     lon: 70.7646 },
+};
+const P = {
+  walk: 4.6, sprint: 8.5, accel: 14,
+  gravity: 4.2,            // low gravity (m/s²)
+  leapUp: 8.8, leapFwd: 15, // initial leap impulse
+  thrustUp: 7.2, thrustFwd: 6, maxAirSpeed: 21,
+  fuelDrain: 0.38, fuelRecharge: 0.55,
+  airControl: 5,
+  stepUp: 0.9,             // max rise you can walk onto
+  edgeDrop: 1.3,           // drop that turns into a fall
+  camDist: 5.4, camRight: 0.75, camHeight: 1.55,
+};
+const R_EARTH = 6378137;
+
+// ------------------------------------------------------------------ viewer
+const isTouch = ("ontouchstart" in window) || matchMedia("(pointer:coarse)").matches;
+const viewer = new Cesium.Viewer("cesiumContainer", {
+  globe: false, baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false,
+  navigationHelpButton: false, animation: false, timeline: false, fullscreenButton: false,
+  infoBox: false, selectionIndicator: false, shadows: false, msaaSamples: 1,
+  skyAtmosphere: new Cesium.SkyAtmosphere(), requestRenderMode: false,
+});
+const scene = viewer.scene;
+scene.postProcessStages.fxaa.enabled = false;
+viewer.shadows = false;
+scene.shadowMap && (scene.shadowMap.enabled = false);
+scene.fog.enabled = true;
+scene.skyAtmosphere.show = true;
+scene.highDynamicRange = false;
+scene.screenSpaceCameraController.enableInputs = false;
+scene.camera.frustum.near = 0.2;
+viewer.clock.shouldAnimate = false;
+// Keep the runner lit regardless of local time: a light that follows the camera.
+const light = new Cesium.DirectionalLight({ direction: new Cesium.Cartesian3(0, 0, -1), intensity: 2.0 });
+scene.light = light;
+
+let tileset = null;
+async function loadTiles() {
+  $("loadText").textContent = "Streaming Google Photorealistic 3D Tiles…";
+  tileset = await Cesium.createGooglePhotorealistic3DTileset(undefined, {
+    dynamicScreenSpaceError: true,
+    dynamicScreenSpaceErrorDensity: 2.0e-4,
+    dynamicScreenSpaceErrorFactor: 24,
+    foveatedScreenSpaceError: true,
+    foveatedConeSize: 0.2,
+    foveatedTimeDelay: 0.15,
+    skipLevelOfDetail: true,
+    baseScreenSpaceError: 1024,
+    skipScreenSpaceErrorFactor: 16,
+    skipLevels: 1,
+    immediatelyLoadDesiredLevelOfDetail: false,
+    loadSiblings: false,
+    cullRequestsWhileMoving: true,
+    cullRequestsWhileMovingMultiplier: 60,
+    preloadWhenHidden: false,
+    preferLeaves: true,
+    maximumScreenSpaceError: 16,
+    cacheBytes: 768 * 1024 * 1024,
+    shadows: Cesium.ShadowMode.DISABLED,
+  });
+  scene.primitives.add(tileset);
+}
+
+// ------------------------------------------------------------------ quality toggle
+let turbo = isTouch;
+function applyQuality() {
+  if (tileset) tileset.maximumScreenSpaceError = turbo ? 28 : 12;
+  const dpr = window.devicePixelRatio || 1;
+  // Turbo: CSS-pixel resolution at 85%. High: native pixels, capped at 1.5x.
+  viewer.useBrowserRecommendedResolution = turbo;
+  viewer.resolutionScale = turbo ? 0.85 : Math.min(1, 1.5 / dpr);
+  scene.msaaSamples = 1; // MSAA breaks model silhouettes, so keep it off
+  $("btnQuality").textContent = "Mode: " + (turbo ? "Turbo" : "High");
+  $("btnQuality").classList.toggle("on", turbo);
+}
+
+// ------------------------------------------------------------------ procedural GLB runner
+// Authored directly in Cesium's model frame: +X forward, +Y left, +Z up (feet at origin).
+function buildRunnerGLB() {
+  const mats = [
+    { name: "suit",   pbrMetallicRoughness: { baseColorFactor: [0.13, 0.16, 0.2, 1], metallicFactor: 0.6, roughnessFactor: 0.35 }, emissiveFactor: [0.02, 0.09, 0.11], doubleSided: true },
+    { name: "glow",   pbrMetallicRoughness: { baseColorFactor: [0.15, 0.95, 1, 1], metallicFactor: 0, roughnessFactor: 0.2 }, emissiveFactor: [0.15, 0.95, 1], doubleSided: true },
+    { name: "thrust", pbrMetallicRoughness: { baseColorFactor: [1, 0.6, 0.2, 1], metallicFactor: 0, roughnessFactor: 0.3 }, emissiveFactor: [1, 0.55, 0.12], doubleSided: true },
+    { name: "pack",   pbrMetallicRoughness: { baseColorFactor: [0.32, 0.36, 0.42, 1], metallicFactor: 0.85, roughnessFactor: 0.3 }, emissiveFactor: [0, 0, 0], doubleSided: true },
+  ];
+  const B = (c, h, m) => ({ c, h, m }); // box: center, half-extents, material
+  const parts = {
+    body: [
+      B([0, 0, 1.24], [0.13, 0.21, 0.29], 0),          // torso
+      B([0, 0, 0.93], [0.11, 0.17, 0.06], 0),          // hips
+      B([0, 0, 1.58], [0.05, 0.05, 0.05], 0),          // neck
+      B([0, 0, 1.74], [0.13, 0.115, 0.135], 0),        // head
+      B([0.118, 0, 1.76], [0.025, 0.1, 0.045], 1),     // visor
+      B([0.133, 0, 1.25], [0.006, 0.025, 0.22], 1),    // chest stripe
+      B([0.133, 0.12, 1.36], [0.006, 0.05, 0.012], 1), // chest chevrons
+      B([0.133, -0.12, 1.36], [0.006, 0.05, 0.012], 1),
+      B([-0.22, 0, 1.3], [0.09, 0.17, 0.24], 3),       // jetpack
+      B([-0.315, 0, 1.3], [0.006, 0.12, 0.012], 1),    // jetpack glow strip
+      B([-0.24, 0.095, 1.03], [0.06, 0.055, 0.04], 2), // nozzle L
+      B([-0.24, -0.095, 1.03], [0.06, 0.055, 0.04], 2),// nozzle R
+    ],
+    legL: [B([0, 0, -0.43], [0.085, 0.075, 0.43], 0), B([0.05, 0, -0.85], [0.13, 0.08, 0.04], 1), B([0.08, 0, -0.43], [0.006, 0.02, 0.2], 1)],
+    legR: [B([0, 0, -0.43], [0.085, 0.075, 0.43], 0), B([0.05, 0, -0.85], [0.13, 0.08, 0.04], 1), B([0.08, 0, -0.43], [0.006, 0.02, 0.2], 1)],
+    armL: [B([0, 0, -0.29], [0.055, 0.055, 0.29], 0), B([0, 0, -0.62], [0.06, 0.05, 0.05], 1)],
+    armR: [B([0, 0, -0.29], [0.055, 0.055, 0.29], 0), B([0, 0, -0.62], [0.06, 0.05, 0.05], 1)],
+  };
+  const pivots = { legL: [0, 0.1, 0.9], legR: [0, -0.1, 0.9], armL: [0, 0.27, 1.48], armR: [0, -0.27, 1.48] };
+
+  const bin = []; let byteLen = 0;
+  const bufferViews = [], accessors = [], meshes = [], nodes = [];
+  function pushData(typed, target) {
+    const pad = (4 - (byteLen % 4)) % 4;
+    if (pad) { bin.push(new Uint8Array(pad)); byteLen += pad; }
+    bufferViews.push({ buffer: 0, byteOffset: byteLen, byteLength: typed.byteLength, target });
+    bin.push(new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength)); byteLen += typed.byteLength;
+    return bufferViews.length - 1;
+  }
+  function boxGeom(boxes) {
+    const pos = [], nrm = [], idx = [];
+    const faces = [ // normal, u, v with u×v = n
+      [[1,0,0],[0,1,0],[0,0,1]], [[-1,0,0],[0,0,1],[0,1,0]],
+      [[0,1,0],[0,0,1],[1,0,0]], [[0,-1,0],[1,0,0],[0,0,1]],
+      [[0,0,1],[1,0,0],[0,1,0]], [[0,0,-1],[0,1,0],[1,0,0]],
+    ];
+    for (const b of boxes) for (const [n, u, v] of faces) {
+      const base = pos.length / 3;
+      for (const [su, sv] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
+        for (let i = 0; i < 3; i++) pos.push(b.c[i] + (n[i] + u[i]*su + v[i]*sv) * b.h[i]);
+        nrm.push(...n);
+      }
+      idx.push(base, base+1, base+2, base, base+2, base+3);
+    }
+    return { pos: new Float32Array(pos), nrm: new Float32Array(nrm), idx: new Uint16Array(idx) };
+  }
+  function makeMesh(name, boxes) {
+    const prims = [];
+    for (let m = 0; m < mats.length; m++) {
+      const sel = boxes.filter(b => b.m === m); if (!sel.length) continue;
+      const g = boxGeom(sel);
+      const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < g.pos.length; i++) { const a = i % 3; min[a] = Math.min(min[a], g.pos[i]); max[a] = Math.max(max[a], g.pos[i]); }
+      accessors.push({ bufferView: pushData(g.pos, 34962), componentType: 5126, count: g.pos.length / 3, type: "VEC3", min, max });
+      const aPos = accessors.length - 1;
+      accessors.push({ bufferView: pushData(g.nrm, 34962), componentType: 5126, count: g.nrm.length / 3, type: "VEC3" });
+      const aNrm = accessors.length - 1;
+      accessors.push({ bufferView: pushData(g.idx, 34963), componentType: 5123, count: g.idx.length, type: "SCALAR" });
+      prims.push({ attributes: { POSITION: aPos, NORMAL: aNrm }, indices: accessors.length - 1, material: m, mode: 4 });
+    }
+    meshes.push({ name, primitives: prims });
+    return meshes.length - 1;
+  }
+  const children = [];
+  for (const name of Object.keys(parts)) {
+    const node = { name, mesh: makeMesh(name, parts[name]) };
+    if (pivots[name]) node.translation = pivots[name];
+    nodes.push(node); children.push(nodes.length - 1);
+  }
+  nodes.push({ name: "runner", children });
+  const gltf = {
+    asset: { version: "2.0", generator: "rooftop-runner procedural" },
+    scene: 0, scenes: [{ nodes: [nodes.length - 1] }],
+    nodes, meshes, materials: mats, accessors, bufferViews,
+    buffers: [{ byteLength: 0 }],
+  };
+  const pad4 = (n) => (4 - (n % 4)) % 4;
+  const binPad = pad4(byteLen);
+  gltf.buffers[0].byteLength = byteLen + binPad;
+  let json = JSON.stringify(gltf); json += " ".repeat(pad4(json.length));
+  const jsonBytes = new TextEncoder().encode(json);
+  const total = 12 + 8 + jsonBytes.length + 8 + byteLen + binPad;
+  const out = new Uint8Array(total); const dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
+  dv.setUint32(12, jsonBytes.length, true); dv.setUint32(16, 0x4E4F534A, true); out.set(jsonBytes, 20);
+  let o = 20 + jsonBytes.length;
+  dv.setUint32(o, byteLen + binPad, true); dv.setUint32(o + 4, 0x004E4942, true); o += 8;
+  for (const chunk of bin) { out.set(chunk, o); o += chunk.byteLength; }
+  return out;
+}
+function glbDataUri(bytes) {
+  let s = ""; const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) s += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+  return "data:model/gltf-binary;base64," + btoa(s);
+}
+
+// ------------------------------------------------------------------ player state
+const S = {
+  lon: 0, lat: 0, h: 0,              // feet position (radians, ellipsoid metres)
+  ve: 0, vn: 0, vz: 0,               // velocity ENU (m/s)
+  heading: 0,                        // radians clockwise from north
+  grounded: true, fuel: 1, leaps: 0, clearance: 0, groundH: undefined,
+  airTime: 0, noGroundTime: 0, runPhase: 0, thrusting: false,
+  spawn: null, ready: false, city: null,
+};
+let camYaw = 0, camPitch = 0.28, camZoom = 1, camPos = null;
+const keys = Object.create(null);
+
+// ------------------------------------------------------------------ runner visuals
+let runner = null, runnerReady = false;
+const nodeRefs = {};
+async function createRunner() {
+  runner = await Cesium.Model.fromGltfAsync({
+    url: glbDataUri(buildRunnerGLB()),
+    upAxis: Cesium.Axis.Z, forwardAxis: Cesium.Axis.X,
+    silhouetteColor: Cesium.Color.CYAN.withAlpha(0.95), silhouetteSize: 2.0,
+    shadows: Cesium.ShadowMode.DISABLED, show: false, scale: 1.0,
+    lightColor: new Cesium.Cartesian3(1.4, 1.4, 1.5),
+  });
+  scene.primitives.add(runner);
+  runner.readyEvent.addEventListener(() => {
+    for (const n of ["legL", "legR", "armL", "armR"]) nodeRefs[n] = runner.getNode(n);
+    runnerReady = true;
+  });
+}
+const fx = scene.primitives.add(new Cesium.PointPrimitiveCollection());
+const thrL = fx.add({ position: Cesium.Cartesian3.ZERO, pixelSize: 8, color: Cesium.Color.fromCssColorString("#ffb347"), outlineColor: Cesium.Color.CYAN.withAlpha(0.6), outlineWidth: 2, show: false });
+const thrR = fx.add({ position: Cesium.Cartesian3.ZERO, pixelSize: 8, color: Cesium.Color.fromCssColorString("#ffb347"), outlineColor: Cesium.Color.CYAN.withAlpha(0.6), outlineWidth: 2, show: false });
+const trailColl = scene.primitives.add(new Cesium.PolylineCollection());
+const trail = trailColl.add({
+  positions: [Cesium.Cartesian3.ZERO, Cesium.Cartesian3.UNIT_X], width: 12, show: false,
+  material: Cesium.Material.fromType("PolylineGlow", { color: Cesium.Color.fromCssColorString("#27f3ff").withAlpha(0.85), glowPower: 0.28, taperPower: 0.5 }),
+});
+const trailPts = [];
+const EXCLUDE = () => [runner, thrL, thrR, trail].filter(Boolean);
+
+// ------------------------------------------------------------------ math helpers
+const C3 = Cesium.Cartesian3, M4 = Cesium.Matrix4, M3 = Cesium.Matrix3;
+const tmpEnu = new M4();
+function frameAt(lon, lat, h) {
+  const p = C3.fromRadians(lon, lat, h);
+  Cesium.Transforms.eastNorthUpToFixedFrame(p, Cesium.Ellipsoid.WGS84, tmpEnu);
+  return {
+    p,
+    e: new C3(tmpEnu[0], tmpEnu[1], tmpEnu[2]),
+    n: new C3(tmpEnu[4], tmpEnu[5], tmpEnu[6]),
+    u: new C3(tmpEnu[8], tmpEnu[9], tmpEnu[10]),
+  };
+}
+function comb(out, base, ...terms) { // out = base + Σ vec*scale
+  C3.clone(base, out);
+  for (let i = 0; i < terms.length; i += 2) { const v = terms[i], s = terms[i + 1]; out.x += v.x * s; out.y += v.y * s; out.z += v.z * s; }
+  return out;
+}
+function offsetLL(lon, lat, de, dn) {
+  return [lon + de / (R_EARTH * Math.cos(lat)), lat + dn / R_EARTH];
+}
+function angDiff(a, b) { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; }
+
+// ------------------------------------------------------------------ ground sampling
+let refined = null, refinePending = false, lastRefine = 0;
+function groundAt(lon, lat, refH) {
+  const probe = C3.fromRadians(lon, lat, refH);
+  let hit;
+  try { hit = scene.clampToHeight(probe, EXCLUDE(), 0.25); } catch (e) { hit = undefined; }
+  if (hit) return Cesium.Cartographic.fromCartesian(hit).height;
+  if (refined) {
+    const dx = (lon - refined.lon) * R_EARTH * Math.cos(lat), dy = (lat - refined.lat) * R_EARTH;
+    if (dx * dx + dy * dy < 9) return refined.h;
+  }
+  return undefined;
+}
+function refineGround(now) {
+  if (refinePending || now - lastRefine < 350 || !S.ready) return;
+  refinePending = true; lastRefine = now;
+  const lon = S.lon, lat = S.lat;
+  scene.clampToHeightMostDetailed([C3.fromRadians(lon, lat, S.h)], EXCLUDE(), 0.25).then((res) => {
+    if (res && res[0]) refined = { lon, lat, h: Cesium.Cartographic.fromCartesian(res[0]).height };
+  }).catch(() => {}).finally(() => { refinePending = false; });
+}
+
+// ------------------------------------------------------------------ spawning
+let spawnToken = 0;
+async function spawnCity(key) {
+  const city = CITIES[key]; const my = ++spawnToken;
+  S.ready = false; S.city = key;
+  document.querySelectorAll(".city").forEach(b => b.classList.toggle("on", b.dataset.city === key));
+  showLoading(true, "Flying to " + city.name + "…");
+  if (runner) runner.show = false;
+  thrL.show = thrR.show = trail.show = false; trailPts.length = 0;
+  const lon = Cesium.Math.toRadians(city.lon), lat = Cesium.Math.toRadians(city.lat);
+  scene.camera.setView({ destination: C3.fromRadians(lon, lat - 0.000045 * 0, 650), orientation: { heading: 0, pitch: -Cesium.Math.PI_OVER_TWO + 0.01, roll: 0 } });
+
+  // Sample a small grid and pick the highest rooftop point.
+  const N = 7, STEP = 6, pts = [];
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const [lo, la] = offsetLL(lon, lat, (i - (N - 1) / 2) * STEP, (j - (N - 1) / 2) * STEP);
+    pts.push(C3.fromRadians(lo, la, 0));
+  }
+  showLoading(true, "Scanning rooftops in " + city.name + "…");
+  let results = null;
+  try {
+    results = await Promise.race([
+      scene.clampToHeightMostDetailed(pts, EXCLUDE(), 0.25),
+      new Promise((res) => setTimeout(() => res(null), 25000)),
+    ]);
+  } catch (e) { console.warn(e); }
+  if (my !== spawnToken) return;
+  let best = null;
+  if (results) for (const r of results) {
+    if (!r) continue; const c = Cesium.Cartographic.fromCartesian(r);
+    if (!best || c.height > best.height) best = c;
+  }
+  if (!best) { best = new Cesium.Cartographic(lon, lat, 120); flash("Rooftop scan timed out, dropping in from above"); }
+  S.spawn = { lon: best.longitude, lat: best.latitude, h: best.height + 0.05 };
+  resetPlayer();
+  camYaw = 0; camPitch = 0.28; camPos = null;
+  S.ready = true;
+  if (runner) runner.show = true;
+  showLoading(false);
+  flash(city.name);
+  sfx.blip(660);
+}
+function resetPlayer() {
+  Object.assign(S, { lon: S.spawn.lon, lat: S.spawn.lat, h: S.spawn.h, ve: 0, vn: 0, vz: 0, grounded: true, fuel: 1, airTime: 0, noGroundTime: 0, thrusting: false });
+  refined = { lon: S.spawn.lon, lat: S.spawn.lat, h: S.spawn.h - 0.05 };
+  trailPts.length = 0; trail.show = false;
+}
+function respawn() { if (!S.spawn) return; resetPlayer(); camPos = null; flash("Respawned"); sfx.blip(520); }
+
+// ------------------------------------------------------------------ physics
+function step(dt, now) {
+  // input → desired horizontal direction relative to camera yaw
+  let ix = 0, iy = 0;
+  if (keys.KeyW || keys.ArrowUp) iy += 1;
+  if (keys.KeyS || keys.ArrowDown) iy -= 1;
+  if (keys.KeyD || keys.ArrowRight) ix += 1;
+  if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+  const il = Math.hypot(ix, iy); if (il > 0) { ix /= il; iy /= il; }
+  const fe = Math.sin(camYaw), fn = Math.cos(camYaw);       // camera forward (E,N)
+  const re = Math.cos(camYaw), rn = -Math.sin(camYaw);      // camera right
+  const de = fe * iy + re * ix, dn = fn * iy + rn * ix;     // desired dir
+  const jet = !!keys.Space;
+
+  if (il > 0) {
+    const target = Math.atan2(de, dn);
+    S.heading += angDiff(S.heading, target) * Math.min(1, dt * 12);
+  }
+
+  if (S.grounded) {
+    S.fuel = Math.min(1, S.fuel + P.fuelRecharge * dt);
+    const spd = (keys.ShiftLeft || keys.ShiftRight) ? P.sprint : P.walk;
+    S.ve += (de * spd - S.ve) * Math.min(1, dt * 10);
+    S.vn += (dn * spd - S.vn) * Math.min(1, dt * 10);
+    // candidate move
+    const [nl, na] = offsetLL(S.lon, S.lat, S.ve * dt, S.vn * dt);
+    const moving = Math.hypot(S.ve, S.vn) > 0.05;
+    const g = moving ? groundAt(nl, na, S.h) : groundAt(S.lon, S.lat, S.h);
+    if (g === undefined) {
+      if (moving) { S.lon = nl; S.lat = na; }
+    } else if (g - S.h > P.stepUp) {
+      S.ve *= -0.1; S.vn *= -0.1;                       // wall: block
+    } else if (S.h - g > P.edgeDrop) {
+      if (moving) { S.lon = nl; S.lat = na; }
+      S.grounded = false; S.vz = 0; S.airTime = 0;      // walked off an edge
+    } else {
+      if (moving) { S.lon = nl; S.lat = na; }
+      const diff = g - S.h;
+      S.h += Math.abs(diff) < 0.02 ? diff : diff * Math.min(1, dt * 18);
+      S.groundH = g;
+    }
+    S.clearance = S.groundH !== undefined ? Math.max(0, S.h - S.groundH) : 0;
+    if (moving) {
+      S.runPhase += dt * Math.hypot(S.ve, S.vn) * 1.9;
+      footstepTimer -= dt * Math.hypot(S.ve, S.vn) / P.walk;
+      if (footstepTimer <= 0) { sfx.step(); footstepTimer = 0.36; }
+    } else S.runPhase *= Math.max(0, 1 - dt * 8);
+    if (jet && !jetLatch) leap();
+  } else {
+    // airborne: low gravity + thrusters
+    S.airTime += dt;
+    S.vz -= P.gravity * dt;
+    S.thrusting = jet && S.fuel > 0 && S.airTime > 0.08;
+    if (S.thrusting) {
+      S.fuel = Math.max(0, S.fuel - P.fuelDrain * dt);
+      S.vz += P.thrustUp * dt;
+      const fh = Math.sin(S.heading), fnh = Math.cos(S.heading);
+      S.ve += fh * P.thrustFwd * dt; S.vn += fnh * P.thrustFwd * dt;
+    }
+    if (il > 0) { S.ve += de * P.airControl * dt; S.vn += dn * P.airControl * dt; }
+    const hs = Math.hypot(S.ve, S.vn);
+    if (hs > P.maxAirSpeed) { S.ve *= P.maxAirSpeed / hs; S.vn *= P.maxAirSpeed / hs; }
+    S.vz = Math.max(S.vz, -30);
+
+    const [nl, na] = offsetLL(S.lon, S.lat, S.ve * dt, S.vn * dt);
+    const nh = S.h + S.vz * dt;
+    const g = groundAt(nl, na, S.h);
+    if (g !== undefined && g > S.h + P.stepUp && g > nh + P.stepUp) {
+      // slammed into a facade: kill horizontal speed, slide down
+      S.ve *= -0.15; S.vn *= -0.15; S.h = nh;
+      sfx.thud(0.4);
+    } else {
+      S.lon = nl; S.lat = na; S.h = nh;
+    }
+    if (g !== undefined) {
+      S.groundH = g; S.noGroundTime = 0;
+      S.clearance = Math.max(0, S.h - g);
+      if (S.h <= g + 0.02 && S.vz <= 0) land(g);
+    } else {
+      S.noGroundTime += dt;
+      S.clearance = NaN;
+    }
+    if (S.noGroundTime > 8 || (S.spawn && S.h < S.spawn.h - 600)) { respawn(); return; }
+  }
+  jetLatch = jet;
+}
+let jetLatch = false, footstepTimer = 0;
+function leap() {
+  S.grounded = false; S.airTime = 0; S.leaps++;
+  S.vz = P.leapUp;
+  const fh = Math.sin(S.heading), fn = Math.cos(S.heading);
+  const cur = Math.hypot(S.ve, S.vn);
+  const fwd = Math.max(P.leapFwd, cur * 1.4);
+  S.ve = fh * fwd; S.vn = fn * fwd;
+  S.h += 0.05;
+  sfx.leap();
+}
+function land(g) {
+  const impact = -S.vz;
+  S.h = g; S.vz = 0; S.grounded = true; S.thrusting = false;
+  S.ve *= 0.35; S.vn *= 0.35;
+  sfx.thud(Math.min(1, impact / 12));
+}
+
+// ------------------------------------------------------------------ visuals per frame
+const mtx = new M4(), rotTmp = new M3(), nodeMat = new M4();
+const tmpA = new C3(), tmpB = new C3();
+function updateVisuals(dt, now) {
+  const F = frameAt(S.lon, S.lat, S.h);
+  const sh = Math.sin(S.heading), ch = Math.cos(S.heading);
+  const fwd = comb(new C3(), C3.ZERO, F.n, ch, F.e, sh);
+  const right = comb(new C3(), C3.ZERO, F.e, ch, F.n, -sh);
+  const left = C3.negate(right, new C3());
+  // lean while flying
+  const lean = S.grounded ? 0 : Math.min(0.35, Math.hypot(S.ve, S.vn) / 60);
+  const cl = Math.cos(lean), sl = Math.sin(lean);
+  const fX = comb(new C3(), C3.ZERO, fwd, cl, F.u, -sl);
+  const fZ = comb(new C3(), C3.ZERO, F.u, cl, fwd, sl);
+  M4.setColumn(mtx, 0, new Cesium.Cartesian4(fX.x, fX.y, fX.z, 0), mtx);
+  M4.setColumn(mtx, 1, new Cesium.Cartesian4(left.x, left.y, left.z, 0), mtx);
+  M4.setColumn(mtx, 2, new Cesium.Cartesian4(fZ.x, fZ.y, fZ.z, 0), mtx);
+  M4.setColumn(mtx, 3, new Cesium.Cartesian4(F.p.x, F.p.y, F.p.z, 1), mtx);
+  if (runner) M4.clone(mtx, runner.modelMatrix);
+
+  // limb animation
+  if (runnerReady) {
+    let legA, armA;
+    if (S.grounded) { const s = Math.sin(S.runPhase); legA = s * 0.75; armA = -s * 0.65; }
+    else { legA = 0.5 + Math.sin(now * 0.006) * 0.08; armA = -0.9; }
+    const set = (name, ang, piv) => {
+      const n = nodeRefs[name]; if (!n) return;
+      M3.fromRotationY(ang, rotTmp);
+      n.matrix = M4.fromRotationTranslation(rotTmp, piv, nodeMat);
+    };
+    set("legL", legA, new C3(0, 0.1, 0.9));
+    set("legR", S.grounded ? -legA : -0.2, new C3(0, -0.1, 0.9));
+    set("armL", armA, new C3(0, 0.27, 1.48));
+    set("armR", S.grounded ? -armA : -0.9, new C3(0, -0.27, 1.48));
+  }
+
+  // thruster points (model local nozzle offsets)
+  const nozzle = (y) => M4.multiplyByPoint(mtx, new C3(-0.25, y, 0.97), new C3());
+  thrL.position = nozzle(0.095); thrR.position = nozzle(-0.095);
+  const flick = 0.8 + Math.random() * 0.4;
+  const size = S.thrusting ? 26 * flick : (!S.grounded ? 14 * flick : 7);
+  thrL.pixelSize = thrR.pixelSize = size;
+  thrL.show = thrR.show = S.ready;
+  const col = S.thrusting ? Cesium.Color.fromCssColorString("#ffd27a") : Cesium.Color.fromCssColorString("#ff9a2e");
+  thrL.color = thrR.color = col;
+
+  // jet trail
+  const mid = M4.multiplyByPoint(mtx, new C3(-0.3, 0, 0.95), new C3());
+  if (!S.grounded) {
+    const last = trailPts[trailPts.length - 1];
+    if (!last || C3.distance(last, mid) > 0.35) trailPts.push(mid);
+    if (trailPts.length > 90) trailPts.shift();
+  } else if (trailPts.length) {
+    trailPts.splice(0, Math.max(1, Math.ceil(trailPts.length * dt * 3)));
+  }
+  if (trailPts.length >= 2) { trail.positions = trailPts.concat([mid]); trail.show = true; }
+  else trail.show = false;
+
+  // camera: over-the-shoulder, orbitable
+  const cyS = Math.sin(camYaw), cyC = Math.cos(camYaw);
+  const cf = comb(new C3(), C3.ZERO, F.n, cyC, F.e, cyS);
+  const cr = comb(new C3(), C3.ZERO, F.e, cyC, F.n, -cyS);
+  const dist = P.camDist * camZoom;
+  const shoulder = comb(new C3(), F.p, F.u, P.camHeight, cr, P.camRight);
+  const desired = comb(new C3(), shoulder, cf, -Math.cos(camPitch) * dist, F.u, Math.sin(camPitch) * dist);
+  if (!camPos) camPos = C3.clone(desired);
+  else C3.lerp(camPos, desired, 1 - Math.exp(-dt * 12), camPos);
+  const look = comb(new C3(), F.p, F.u, P.camHeight - 0.15, cr, P.camRight * 0.9, cf, 3);
+  const dir = C3.normalize(C3.subtract(look, camPos, tmpA), new C3());
+  const rgt = C3.normalize(C3.cross(dir, F.u, tmpB), new C3());
+  const up = C3.cross(rgt, dir, new C3());
+  const cam = scene.camera;
+  cam.position = camPos; cam.direction = dir; cam.up = up; cam.right = rgt;
+  // light from over the camera shoulder
+  light.direction = C3.normalize(comb(new C3(), C3.ZERO, dir, 1, F.u, -0.6, rgt, 0.3), new C3());
+}
+
+// ------------------------------------------------------------------ HUD
+let fpsAcc = 0, fpsN = 0, hudT = 0;
+function updateHUD(dt) {
+  fpsAcc += dt; fpsN++; hudT += dt;
+  if (hudT < 0.1) return; hudT = 0;
+  const spd = Math.hypot(S.ve, S.vn, S.grounded ? 0 : S.vz);
+  $("hAlt").textContent = S.h.toFixed(1) + " m";
+  $("hSpd").textContent = spd.toFixed(1) + " m/s";
+  $("hLeaps").textContent = S.leaps;
+  $("hClr").textContent = isNaN(S.clearance) ? "–" : S.clearance.toFixed(1) + " m";
+  $("hFuel").textContent = Math.round(S.fuel * 100) + "%";
+  $("fuel").style.width = (S.fuel * 100).toFixed(0) + "%";
+  const st = $("status");
+  st.textContent = S.grounded ? "GROUNDED" : (S.thrusting ? "JET LEAP · THRUST" : "JET LEAP");
+  st.classList.toggle("air", !S.grounded);
+  if (fpsAcc > 0.5) { $("hFps").textContent = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
+}
+
+// ------------------------------------------------------------------ main loop
+let lastT = performance.now();
+viewer.clock.onTick.addEventListener(() => {
+  const now = performance.now();
+  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  if (!S.ready) return;
+  step(dt, now);
+  refineGround(now);
+  updateVisuals(dt, now);
+  updateHUD(dt);
+  sfx.update(S.thrusting);
+});
+
+// ------------------------------------------------------------------ input
+const GAME_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "ShiftLeft", "ShiftRight"]);
+addEventListener("keydown", (e) => {
+  if (GAME_KEYS.has(e.code)) { keys[e.code] = true; e.preventDefault(); }
+  if (e.code === "KeyR" && !e.repeat) respawn();
+  if (e.code === "KeyT" && !e.repeat) { turbo = !turbo; applyQuality(); }
+  sfx.unlock();
+});
+addEventListener("keyup", (e) => { if (GAME_KEYS.has(e.code)) { keys[e.code] = false; e.preventDefault(); } });
+addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
+
+// camera orbit: mouse drag / single-finger drag, wheel zoom
+const canvas = viewer.canvas;
+let drag = null;
+canvas.addEventListener("pointerdown", (e) => {
+  if (drag) return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  canvas.setPointerCapture(e.pointerId); sfx.unlock();
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const k = e.pointerType === "touch" ? 0.007 : 0.005;
+  camYaw += (e.clientX - drag.x) * k;
+  camPitch = Cesium.Math.clamp(camPitch + (e.clientY - drag.y) * k * 0.8, -0.35, 1.35);
+  drag.x = e.clientX; drag.y = e.clientY;
+});
+const endDrag = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
+canvas.addEventListener("pointerup", endDrag);
+canvas.addEventListener("pointercancel", endDrag);
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  camZoom = Cesium.Math.clamp(camZoom * Math.exp(e.deltaY * 0.0012), 0.45, 4);
+}, { passive: false });
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// touch controls
+document.querySelectorAll(".tb").forEach((b) => {
+  const k = b.dataset.k;
+  const down = (e) => { e.preventDefault(); keys[k] = true; b.classList.add("down"); b.setPointerCapture && b.setPointerCapture(e.pointerId); sfx.unlock(); };
+  const up = (e) => { e.preventDefault(); keys[k] = false; b.classList.remove("down"); };
+  b.addEventListener("pointerdown", down);
+  b.addEventListener("pointerup", up);
+  b.addEventListener("pointercancel", up);
+  b.addEventListener("lostpointercapture", up);
+  b.addEventListener("contextmenu", (e) => e.preventDefault());
+});
+function setTouchUI(on) {
+  $("touch").classList.toggle("show", on);
+  document.body.classList.toggle("touchmode", on);
+  $("btnTouch").classList.toggle("on", on);
+}
+let touchUI = isTouch; setTouchUI(touchUI);
+$("btnTouch").onclick = () => { touchUI = !touchUI; setTouchUI(touchUI); sfx.unlock(); sfx.blip(880); };
+$("btnQuality").onclick = () => { turbo = !turbo; applyQuality(); sfx.unlock(); sfx.blip(740); };
+$("btnRespawn").onclick = () => { sfx.unlock(); respawn(); };
+$("btnMute").onclick = () => { sfx.unlock(); sfx.setMuted(!sfx.muted); $("btnMute").textContent = "Sound: " + (sfx.muted ? "Off" : "On"); $("btnMute").classList.toggle("on", sfx.muted); };
+document.querySelectorAll(".city").forEach((b) => b.onclick = () => { sfx.unlock(); b.blur(); spawnCity(b.dataset.city); });
+document.querySelectorAll("#topbar button").forEach((b) => b.addEventListener("keydown", (e) => { if (e.code === "Space") e.preventDefault(); }));
+
+// ------------------------------------------------------------------ audio (Web Audio, synthesized)
+const sfx = (() => {
+  let ctx = null, master = null, noiseBuf = null, thr = null;
+  const api = { muted: false };
+  function unlock() {
+    if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    ctx = new AC();
+    master = ctx.createGain(); master.gain.value = api.muted ? 0 : 0.55; master.connect(ctx.destination);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // looping thruster: noise → bandpass → gain
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 420; bp.Q.value = 0.7;
+    const g = ctx.createGain(); g.gain.value = 0;
+    src.connect(bp); bp.connect(g); g.connect(master); src.start();
+    thr = { g, bp };
+  }
+  function noise(dur, f0, f1, vol, type = "lowpass") {
+    if (!ctx) return; const t = ctx.currentTime;
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf;
+    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + dur + 0.05);
+  }
+  function tone(type, f0, f1, dur, vol) {
+    if (!ctx) return; const t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+  }
+  api.unlock = unlock;
+  api.leap = () => { noise(0.7, 3000, 300, 0.5, "bandpass"); tone("sawtooth", 140, 520, 0.45, 0.12); tone("sine", 220, 880, 0.3, 0.15); };
+  api.thud = (k) => { tone("sine", 120, 40, 0.3, 0.35 * (0.3 + k)); noise(0.18, 900, 120, 0.25 * (0.3 + k)); };
+  api.step = () => { noise(0.07, 2200, 500, 0.12, "bandpass"); };
+  api.blip = (f) => { tone("square", f, f * 1.5, 0.12, 0.06); };
+  api.update = (on) => {
+    if (!thr) return; const t = ctx.currentTime;
+    thr.g.gain.setTargetAtTime(on ? 0.4 : 0, t, on ? 0.04 : 0.12);
+    thr.bp.frequency.setTargetAtTime(on ? 380 + Math.random() * 120 : 300, t, 0.05);
+  };
+  api.setMuted = (m) => { api.muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 0.55, ctx.currentTime, 0.02); };
+  return api;
+})();
+
+// ------------------------------------------------------------------ UI helpers
+let flashT = 0;
+function flash(text) { const m = $("msg"); m.textContent = text; m.style.opacity = 1; clearTimeout(flashT); flashT = setTimeout(() => m.style.opacity = 0, 1800); }
+function showLoading(on, text) { const l = $("loading"); if (text) $("loadText").textContent = text; l.classList.toggle("hide", !on); }
+
+// ------------------------------------------------------------------ boot
+(async () => {
+  try {
+    if (!scene.clampToHeightSupported) throw new Error("This browser lacks depth-texture support needed for rooftop sampling.");
+    await loadTiles();
+    applyQuality();
+    $("loadText").textContent = "Building runner…";
+    await createRunner();
+    await spawnCity("tokyo");
+  } catch (err) {
+    console.error(err);
+    showLoading(true, "Error: " + (err && err.message ? err.message : err));
+    document.querySelector("#loading .spin").style.display = "none";
+  }
+})();
+})();
+</script>
+</body>
+</html>
