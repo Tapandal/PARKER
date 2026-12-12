@@ -72,6 +72,11 @@
   #over h2 { margin:0 0 4px; color:#ff8a80; font-size:26px; }
   #over .big { font-size:40px; font-weight:900; color:var(--gd); margin:8px 0; }
   #over button { margin-top:12px; font-size:16px; padding:10px 18px; }
+  #padMark { position:fixed; z-index:9; display:none; transform:translate(-50%,-50%); pointer-events:none; text-align:center; }
+  #padMark .r { width:34px; height:34px; margin:0 auto; border:3px solid var(--gd); border-radius:50%; box-shadow:0 0 14px var(--gd); }
+  #padMark .a { display:none; font-size:30px; color:var(--gd); text-shadow:0 0 10px #000; }
+  #padMark.edge .a { display:block; } #padMark.edge .r { display:none; }
+  #padMark .d { font-weight:800; color:var(--gd); text-shadow:0 0 6px #000, 0 0 2px #000; margin-top:2px; }
   #msg { position:fixed; left:50%; top:22%; transform:translateX(-50%); z-index:11; font-size:20px; font-weight:800; color:#fff;
     text-shadow:0 0 12px rgba(39,243,255,.9); opacity:0; transition:opacity .3s; pointer-events:none; text-align:center; white-space:pre; }
   #touch { position:fixed; inset:auto 0 0 0; height:0; z-index:12; display:none; transition:opacity .5s; }
@@ -91,12 +96,12 @@
 <body class="cine">
 <div id="cesiumContainer"></div>
 <div class="bar" id="barT"></div><div class="bar" id="barB"></div>
-<div id="cineText"><div class="c" id="cineCity"></div><div class="s" id="cineSub">Sky run · don't touch the street</div><div class="vbig">VERSION 5 · REAL FLIGHT</div></div>
+<div id="cineText"><div class="c" id="cineCity"></div><div class="s" id="cineSub">Sky run · don't touch the street</div><div class="vbig">VERSION 6 · LANDING PADS</div></div>
 <button id="skip">Skip intro ▸</button>
 <div id="prompt">Press Space or tap to dive</div>
 
 <div id="topbar">
-  <span id="title">ROOFTOP RUNNER <small id="ver">v5 · real flight</small></span>
+  <span id="title">ROOFTOP RUNNER <small id="ver">v6 · landing pads</small></span>
   <button class="city" data-city="tokyo">Tokyo</button>
   <button class="city" data-city="brisbane">Brisbane</button>
   <button class="city" data-city="berlin">Berlin</button>
@@ -111,7 +116,7 @@
 <div id="hud">
   <div class="row"><span class="k">Score</span><span class="v" id="hScore">0</span></div>
   <div class="row"><span class="k">Combo</span><span class="v" id="hCombo">–</span></div>
-  <div class="row"><span class="k">Orbs</span><span class="v" id="hOrbs">0</span></div>
+  <div class="row"><span class="k">Pads landed</span><span class="v" id="hOrbs">0</span></div>
   <div class="row"><span class="k">Jet fuel</span><span class="v" id="hFuel">100%</span></div>
   <div id="fuelbar"><div id="fuel"></div></div>
   <div class="row"><span class="k">Above street</span><span class="v" id="hAgl">–</span></div>
@@ -124,10 +129,11 @@
 <div id="help">
   <b>↑ / W</b> nose down &nbsp; <b>↓ / S</b> pull up<br>
   <b>← → / A D</b> bank and turn<br>
-  <b>Space</b> jet thrust &nbsp; <b>Shift</b> boost &nbsp; <b>C</b> air brake<br>
+  <b>Space</b> jet thrust &nbsp; <b>Shift</b> boost<br>
+  Hold <b>C</b> to <b>hover</b>: stop and sink straight down, <b>Space</b> rises, arrows nudge and turn<br>
   Dive to gain speed; climb slowly or you stall.<br>
   <b>E</b> front flip &nbsp; <b>Q</b> back flip &nbsp; <b>F</b> barrel roll<br>
-  Grab <b style="color:var(--gd)">orbs</b> for fuel and points. Rest on roofs and bridges; <b style="color:#ff8a80">never touch the street</b>.<br>
+  Land on glowing <b style="color:var(--gd)">pads</b> for points and fuel; <b style="color:#ff8a80">never touch the street</b>.<br>
   Land fast for a roll or slide.<br>
   <b>Drag</b> orbit · <b>wheel</b> or <b>+/−</b> zoom · <b>R</b> restart
 </div>
@@ -137,7 +143,7 @@
   <button data-k="KeyQ"><kbd>Q</kbd>Back flip</button>
   <button data-k="KeyF"><kbd>F</kbd>Barrel roll</button>
   <button data-k="Space"><kbd>Space</kbd>Thrust</button>
-  <button data-k="KeyC"><kbd>C</kbd>Air brake</button>
+  <button data-k="KeyC"><kbd>C</kbd>Hover brake</button>
   <button data-k="ShiftLeft"><kbd>Shift</kbd>Boost</button>
 </div>
 
@@ -147,7 +153,7 @@
   <button class="tb" id="tL" data-k="KeyA">◀</button>
   <button class="tb" id="tR" data-k="KeyD">▶</button>
   <button class="tb" id="tJ" data-k="Space">JET<br>THRUST</button>
-  <button class="tb tk" id="tC" data-k="KeyC">BRAKE</button>
+  <button class="tb tk" id="tC" data-k="KeyC">HOVER</button>
   <button class="tb tk" id="tB" data-k="ShiftLeft">BOOST</button>
   <button class="tb tk" id="tE" data-k="KeyE">FLIP</button>
   <button class="tb tk" id="tQ" data-k="KeyQ">BACK</button>
@@ -163,7 +169,8 @@
 </div></div>
 
 <div id="msg"></div>
-<div id="loading"><div class="spin"></div><div class="t">Rooftop Runner · Sky Run</div><div class="vbig">VERSION 5 · REAL FLIGHT</div><div class="s" id="loadText">Loading CesiumJS…</div></div>
+<div id="padMark"><div class="a">▲</div><div class="r"></div><div class="d">–</div></div>
+<div id="loading"><div class="spin"></div><div class="t">Rooftop Runner · Sky Run</div><div class="vbig">VERSION 6 · LANDING PADS</div><div class="s" id="loadText">Loading CesiumJS…</div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Cesium.js"></script>
 <script>
@@ -206,10 +213,9 @@ const CITIES = {
   ]},
 };
 const KIND = {
-  roof:   { pts: 100, fuel: 28, color: "#27f3ff" },
-  tower:  { pts: 150, fuel: 32, color: "#27f3ff" },
-  bridge: { pts: 200, fuel: 40, color: "#ffd54a" },
-  river:  { pts: 250, fuel: 40, color: "#6dff8f" },
+  roof:   { pts: 200, fuel: 40, color: "#27f3ff" },
+  tower:  { pts: 300, fuel: 45, color: "#6dff8f" },
+  bridge: { pts: 350, fuel: 50, color: "#ffd54a" },
 };
 const P = {
   g: 4.2, lift: 0.88, liftSpeed: 24,
@@ -423,7 +429,7 @@ function glbDataUri(bytes) {
 // ------------------------------------------------------------------ state
 const S = {
   mode: "loading",                         // loading | intro | ready | play | over
-  lon: 0, lat: 0, h: 0, v: 0, vz: 0, heading: 0, turn: 0, pitch: 0, bank: 0, pitchRate: 0, rollRate: 0,
+  lon: 0, lat: 0, h: 0, v: 0, vz: 0, heading: 0, turn: 0, pitch: 0, bank: 0, pitchRate: 0, rollRate: 0, hover: false,
   grounded: true, fuel: 100, score: 0, orbsGot: 0, combo: 0, comboTimer: 0, best: 0,
   trick: null, runPhase: 0, thrusting: false, boosting: false,
   terrainH: undefined, streetH: undefined, spawn: null, city: null, agl: NaN, lastG: undefined,
@@ -458,11 +464,12 @@ const trail = trailColl.add({
   material: Cesium.Material.fromType("PolylineGlow", { color: Cesium.Color.fromCssColorString("#27f3ff").withAlpha(0.85), glowPower: 0.28, taperPower: 0.5 }),
 });
 const trailPts = [];
-// orbs
-const orbPts = scene.primitives.add(new Cesium.PointPrimitiveCollection());
+// landing pads
+const padPrims = scene.primitives.add(new Cesium.PrimitiveCollection());
 const orbBeams = scene.primitives.add(new Cesium.PolylineCollection());
+const padLabels = scene.primitives.add(new Cesium.LabelCollection());
 const orbs = [];
-const EXCLUDE = () => [runner, thrL, thrR, trail, orbPts, orbBeams, ...orbs.flatMap((o) => [o.pt, o.beam])].filter(Boolean);
+const EXCLUDE = () => [runner, thrL, thrR, trail, padPrims, orbBeams, padLabels, ...orbs.flatMap((o) => [o.disk, o.ring, o.ring2, o.beam, o.label])].filter(Boolean);
 
 // ------------------------------------------------------------------ math helpers
 const C3 = Cesium.Cartesian3, M4 = Cesium.Matrix4, M3 = Cesium.Matrix3;
@@ -505,49 +512,76 @@ function refreshTerrain(now) {
 // (so the river surface and the riverside roads count as "street" too)
 const baseH = () => Math.max(S.terrainH !== undefined ? S.terrainH : -1e9, S.streetH !== undefined ? S.streetH : -1e9);
 
-// ------------------------------------------------------------------ orbs
-function addOrb(lon, lat, h, kind, name) {
-  const pos = C3.fromRadians(lon, lat, h);
-  const col = Cesium.Color.fromCssColorString(KIND[kind].color);
-  const pt = orbPts.add({ position: pos, pixelSize: 20, color: col.withAlpha(0.95), outlineColor: Cesium.Color.WHITE.withAlpha(0.85), outlineWidth: 3,
-    scaleByDistance: new Cesium.NearFarScalar(40, 1.6, 2500, 0.45), disableDepthTestDistance: Number.POSITIVE_INFINITY });
-  const beam = orbBeams.add({ positions: [pos, C3.fromRadians(lon, lat, h + 90)], width: 7,
-    material: Cesium.Material.fromType("PolylineGlow", { color: col.withAlpha(0.55), glowPower: 0.3, taperPower: 0.2 }) });
-  orbs.push({ lon, lat, h, kind, name, pt, beam, phase: Math.random() * 6 });
+// ------------------------------------------------------------------ landing pads
+// Glowing pads on flat rooftops (auto-placed) and on bridges / towers (hand-placed).
+// Land on one to score and refuel. The nearest pad gets an on-screen marker.
+const PAD_R = 7;
+function padCircle(lon, lat, h, r) {
+  const out = [];
+  for (let i = 0; i <= 48; i++) { const a = i / 48 * 2 * Math.PI, [lo, la] = offsetLL(lon, lat, Math.sin(a) * r, Math.cos(a) * r); out.push(C3.fromRadians(lo, la, h)); }
+  return out;
 }
-function removeOrb(o) { orbPts.remove(o.pt); orbBeams.remove(o.beam); orbs.splice(orbs.indexOf(o), 1); }
+function addOrb(lon, lat, h, kind, name) {          // (kept name: creates a landing pad)
+  const col = Cesium.Color.fromCssColorString(KIND[kind].color);
+  const disk = padPrims.add(new Cesium.Primitive({
+    geometryInstances: new Cesium.GeometryInstance({
+      geometry: new Cesium.EllipseGeometry({ center: C3.fromRadians(lon, lat, h), semiMajorAxis: PAD_R, semiMinorAxis: PAD_R, height: h + 0.25, vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT }),
+      attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(col.withAlpha(0.33)) },
+    }),
+    appearance: new Cesium.PerInstanceColorAppearance({ flat: true, translucent: true }),
+    asynchronous: false,
+  }));
+  const glow = (a, p) => Cesium.Material.fromType("PolylineGlow", { color: col.withAlpha(a), glowPower: p, taperPower: 1 });
+  const ring = orbBeams.add({ positions: padCircle(lon, lat, h + 0.4, PAD_R), width: 10, material: glow(0.95, 0.3) });
+  const ring2 = orbBeams.add({ positions: padCircle(lon, lat, h + 0.4, PAD_R * 0.45), width: 7, material: glow(0.8, 0.3) });
+  const beam = orbBeams.add({ positions: [C3.fromRadians(lon, lat, h + 0.5), C3.fromRadians(lon, lat, h + 260)], width: 16,
+    material: Cesium.Material.fromType("PolylineGlow", { color: col.withAlpha(0.7), glowPower: 0.3, taperPower: 1 }) });
+  const label = padLabels.add({ position: C3.fromRadians(lon, lat, h + 9), text: "LAND +" + KIND[kind].pts, font: "bold 18px system-ui, sans-serif",
+    fillColor: col, outlineColor: Cesium.Color.BLACK, outlineWidth: 4, style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+    disableDepthTestDistance: Number.POSITIVE_INFINITY, scaleByDistance: new Cesium.NearFarScalar(60, 1.2, 3000, 0.5),
+    horizontalOrigin: Cesium.HorizontalOrigin.CENTER, verticalOrigin: Cesium.VerticalOrigin.BOTTOM });
+  orbs.push({ lon, lat, h, kind, name, disk, ring, ring2, beam, label, pt: label, phase: Math.random() * 6, preloaded: false, pos: C3.fromRadians(lon, lat, h + 1) });
+}
+function removeOrb(o) {
+  padPrims.remove(o.disk); orbBeams.remove(o.ring); orbBeams.remove(o.ring2); orbBeams.remove(o.beam); padLabels.remove(o.label);
+  orbs.splice(orbs.indexOf(o), 1);
+}
 function clearOrbs() { while (orbs.length) removeOrb(orbs[0]); }
 async function placeSpotOrbs(city, my) {
-  const cartos = city.spots.map((s) => Cesium.Cartographic.fromDegrees(s.lon, s.lat));
+  const spots = city.spots.filter((s) => s.k !== "river");           // water isn't landable
+  const cartos = spots.map((s) => Cesium.Cartographic.fromDegrees(s.lon, s.lat));
   let surf = null, terr = null;
   try { [surf, terr] = await Promise.all([scene.sampleHeightMostDetailed(cartos.map((c) => c.clone()), EXCLUDE(), 0.5), terrainHeights(cartos)]); } catch (e) {}
   if (my !== spawnToken) return;
-  city.spots.forEach((s, i) => {
+  spots.forEach((s, i) => {
     const sh = surf && surf[i] ? surf[i].height : undefined;
+    if (sh === undefined) return;
     const th = terr ? terr[i] : undefined;
-    let h = sh !== undefined ? sh + (s.k === "tower" ? 6 : 7) : (th !== undefined ? th + 15 : undefined);
-    if (h === undefined) return;
-    if (s.k === "river" && th !== undefined) h = Math.max(h, th + 10);   // hover above boats and water
-    addOrb(cartos[i].longitude, cartos[i].latitude, h, s.k, s.n);
+    if (th !== undefined && sh - th < P.landAGL) return;             // spot sampled the street: skip it
+    addOrb(cartos[i].longitude, cartos[i].latitude, sh, s.k, s.n);
   });
 }
-// Auto-place orbs on tall rooftops ahead of the player, from tiles already on screen.
+// Auto-place pads on flat, tall rooftops ahead of the player, from tiles already on screen.
 let topUpBusy = false, lastTopUp = 0;
 function topUpOrbs(now, full) {
   if (topUpBusy || now - lastTopUp < 1800) return;
-  const roofOrbs = orbs.filter((o) => o.kind === "roof").length;
-  if (roofOrbs >= 12) return;
+  if (orbs.filter((o) => o.kind === "roof").length >= 8) return;
   lastTopUp = now; topUpBusy = true;
+  const sample = (lo, la) => { try { return scene.sampleHeight(new Cesium.Cartographic(lo, la), EXCLUDE(), 0.5); } catch (e) { return undefined; } };
   const cands = [];
-  for (let i = 0; i < 10; i++) {
-    const a = full ? Math.random() * 2 * Math.PI : S.heading + (Math.random() - 0.5) * 2.4;
-    const d = 120 + Math.random() * 420;
+  for (let i = 0; i < 8; i++) {
+    const a = full ? Math.random() * 2 * Math.PI : S.heading + (Math.random() - 0.5) * 2.2;
+    const d = 150 + Math.random() * 450;
     const [lo, la] = offsetLL(S.lon, S.lat, Math.sin(a) * d, Math.cos(a) * d);
-    let h;
-    try { h = scene.sampleHeight(new Cesium.Cartographic(lo, la), EXCLUDE(), 0.5); } catch (e) { h = undefined; }
-    if (h === undefined) continue;
-    if (orbs.some((o) => distM(o.lon, o.lat, lo, la)[0] < 70)) continue;
-    cands.push(new Cesium.Cartographic(lo, la, h));
+    if (orbs.some((o) => distM(o.lon, o.lat, lo, la)[0] < 90)) continue;
+    const h = sample(lo, la); if (h === undefined) continue;
+    // flat enough for a pad? check 4 points at the pad's edge
+    let ok = true;
+    for (const [de, dn] of [[6, 0], [-6, 0], [0, 6], [0, -6]]) {
+      const [l2, a2] = offsetLL(lo, la, de, dn); const h2 = sample(l2, a2);
+      if (h2 === undefined || Math.abs(h2 - h) > 1.6) { ok = false; break; }
+    }
+    if (ok) cands.push(new Cesium.Cartographic(lo, la, h));
   }
   if (!cands.length) { topUpBusy = false; return; }
   const my = spawnToken;
@@ -555,9 +589,9 @@ function topUpOrbs(now, full) {
     if (my !== spawnToken) return;
     cands.forEach((c, i) => {
       const base = th && th[i] !== undefined ? th[i] : S.streetH;
-      if (base === undefined || c.height - base < 22) return;      // only tall buildings
-      if (orbs.filter((o) => o.kind === "roof").length >= 12) return;
-      addOrb(c.longitude, c.latitude, c.height + 4, "roof");
+      if (base === undefined || c.height - base < 20) return;        // only tall buildings
+      if (orbs.filter((o) => o.kind === "roof").length >= 8) return;
+      addOrb(c.longitude, c.latitude, c.height, "roof");
     });
   }).finally(() => { topUpBusy = false; });
 }
@@ -566,21 +600,30 @@ function updateOrbs(now) {
   let near = null, nd = Infinity;
   for (const o of orbs.slice()) {
     const [d, dx, dy] = distM(S.lon, S.lat, o.lon, o.lat);
-    const dz = (S.h + 1) - o.h;
-    if (S.mode === "play" && Math.hypot(d, dz) < 7.5) { collect(o); continue; }
-    if (o.kind === "roof" && d > 1600) { removeOrb(o); continue; }
-    o.pt.pixelSize = 18 + Math.sin(t * 4 + o.phase) * 4;
+    if (o.kind === "roof" && d > 1800) { removeOrb(o); continue; }
+    o.beam.material.uniforms.glowPower = 0.25 + 0.08 * Math.sin(t * 3 + o.phase);
+    // as you approach, stream this rooftop at full detail so the landing looks sharp
+    if (!o.preloaded && d < 700) {
+      o.preloaded = true;
+      const g = [];
+      for (const [de, dn] of [[0, 0], [15, 0], [-15, 0], [0, 15], [0, -15]]) { const [l2, a2] = offsetLL(o.lon, o.lat, de, dn); g.push(C3.fromRadians(l2, a2, o.h)); }
+      scene.clampToHeightMostDetailed(g, EXCLUDE(), 0.5).catch(() => {});
+    }
     if (d < nd) { nd = d; near = { o, dx, dy }; }
   }
   return near ? { d: nd, bearing: Math.atan2(near.dx, near.dy), o: near.o } : null;
 }
+// Called on every touchdown: did we land on a pad?
+function padAt(lon, lat, g) {
+  return orbs.find((o) => distM(o.lon, o.lat, lon, lat)[0] < PAD_R + 1.5 && Math.abs(g - o.h) < 4);
+}
 function collect(o) {
   const k = KIND[o.kind];
   S.fuel = Math.min(100, S.fuel + k.fuel);
-  S.combo += 1; S.comboTimer = 4;
+  S.combo += 1; S.comboTimer = 6;
   const pts = Math.round(k.pts * (1 + 0.5 * (S.combo - 1)));
   S.score += pts; S.orbsGot++;
-  flash((o.name ? o.name + "\n" : "") + "+" + pts + "  ·  +" + k.fuel + "% fuel" + (S.combo > 1 ? "  ·  x" + S.combo : ""));
+  flash("PAD LANDING" + (o.name ? " · " + o.name : "") + "\n+" + pts + "  ·  +" + k.fuel + "% fuel" + (S.combo > 1 ? "  ·  x" + S.combo : "") + "\nSpace to launch");
   sfx.chime(o.kind);
   removeOrb(o);
 }
@@ -676,7 +719,7 @@ async function spawnCity(key, withIntro = true) {
   camYaw = S.heading; camPitch = 0.3; camPos = C3.clone(scene.camera.position);
 }
 function resetRun() {
-  Object.assign(S, { lon: S.spawn.lon, lat: S.spawn.lat, h: S.spawn.h, heading: S.spawn.heading || 0, v: 0, vz: 0, turn: 0, pitch: 0, bank: 0, pitchRate: 0, rollRate: 0, grounded: true,
+  Object.assign(S, { lon: S.spawn.lon, lat: S.spawn.lat, h: S.spawn.h, heading: S.spawn.heading || 0, v: 0, vz: 0, turn: 0, pitch: 0, bank: 0, pitchRate: 0, rollRate: 0, hover: false, grounded: true,
     fuel: 100, score: 0, orbsGot: 0, combo: 0, comboTimer: 0, trick: null, thrusting: false, boosting: false, runPhase: 0 });
   gCache = null; trailPts.length = 0; trail.show = false;
 }
@@ -686,7 +729,7 @@ function dive() {
   document.body.classList.remove("cine");
   S.mode = "play"; takeOff(20, -0.35);
   startTrick("frontflip");
-  sfx.leap(); flash("Go! Grab the orbs, never touch the street");
+  sfx.leap(); flash("Go! Land on the glowing pads, never touch the street");
 }
 function restart() {
   if (!S.spawn || S.mode === "loading" || S.mode === "intro") return;
@@ -777,39 +820,55 @@ function step(dt, now) {
     return;
   }
 
-  // ---- flight controls (rates with momentum)
-  if (!S.trick && (edge.flip || edge.back || edge.barrel)) startTrick(edge.flip ? "frontflip" : edge.back ? "backflip" : "barrel");
-  let pIn = (Dn ? 1 : 0) - (Up ? 1 : 0);              // sim style: ↑ noses down, ↓ pulls up
-  if (pitchInvert) pIn = -pIn;
-  const rIn = (Rt ? 1 : 0) - (L ? 1 : 0);
-  S.pitchRate += (pIn * F5.pitchRate - S.pitchRate) * Math.min(1, dt * 4);
-  S.rollRate += (rIn * F5.rollRate - S.rollRate) * Math.min(1, dt * 5);
-  S.pitch += S.pitchRate * dt;
-  if (!pIn) S.pitch += (0 - S.pitch) * Math.min(1, dt * 0.35);         // gentle auto-level
-  S.bank += S.rollRate * dt;
-  if (!rIn) S.bank += (0 - S.bank) * Math.min(1, dt * 1.6);
-  S.bank = Cesium.Math.clamp(S.bank, -F5.maxBank, F5.maxBank);
-  // stall: too slow and the nose drops
-  if (S.v < F5.stall) S.pitch -= (F5.stall - S.v) * 0.12 * dt;
-  S.pitch = Cesium.Math.clamp(S.pitch, -F5.maxPitch, F5.maxPitch);
-  // banking turns you (faster when slow, like a real aircraft)
-  S.turn = F5.turnK * Math.sin(S.bank) * Cesium.Math.clamp(22 / Math.max(S.v, 8), 0.6, 1.8);
-  S.heading += S.turn * dt;
+  // ---- hover brake: hold C (or B / Ctrl) to kill forward speed and sink vertically
+  const brakeHeld = keys.KeyC || keys.KeyB || keys.ControlLeft;
+  if (brakeHeld && canJet) { if (!S.hover) { S.hover = true; S.trick = null; sfx.whoosh("slide"); } }
+  else if (S.hover) { S.hover = false; S.v = Math.max(S.v, 12); S.pitch = 0.05; S.pitchRate = 0; S.rollRate = 0; }
+  let hv;
+  if (S.hover) {
+    const fIn = (Up ? 1 : 0) - (Dn ? 1 : 0);              // in hover ↑ / W always nudges forward
+    const rIn = (Rt ? 1 : 0) - (L ? 1 : 0);
+    S.v += (fIn * 4.5 - S.v) * Math.min(1, dt * 2.5);
+    S.pitch += (0 - S.pitch) * Math.min(1, dt * 4); S.bank += (rIn * 0.25 - S.bank) * Math.min(1, dt * 4);
+    S.turn = rIn * 1.4; S.heading += S.turn * dt;
+    S.vz += ((thrustK ? 4.5 : -3.2) - S.vz) * Math.min(1, dt * 3);
+    S.thrusting = true; S.boosting = false;
+    S.fuel = Math.max(0, S.fuel - (2.2 + (thrustK ? 2 : 0)) * dt);
+    hv = S.v;
+  } else {
+    if (!S.trick && (edge.flip || edge.back || edge.barrel)) startTrick(edge.flip ? "frontflip" : edge.back ? "backflip" : "barrel");
+    let pIn = (Dn ? 1 : 0) - (Up ? 1 : 0);              // sim style: ↑ noses down, ↓ pulls up
+    if (pitchInvert) pIn = -pIn;
+    const rIn = (Rt ? 1 : 0) - (L ? 1 : 0);
+    S.pitchRate += (pIn * F5.pitchRate - S.pitchRate) * Math.min(1, dt * 4);
+    S.rollRate += (rIn * F5.rollRate - S.rollRate) * Math.min(1, dt * 5);
+    S.pitch += S.pitchRate * dt;
+    if (!pIn) S.pitch += (0 - S.pitch) * Math.min(1, dt * 0.35);         // gentle auto-level
+    S.bank += S.rollRate * dt;
+    if (!rIn) S.bank += (0 - S.bank) * Math.min(1, dt * 1.6);
+    S.bank = Cesium.Math.clamp(S.bank, -F5.maxBank, F5.maxBank);
+    // stall: too slow and the nose drops
+    if (S.v < F5.stall) S.pitch -= (F5.stall - S.v) * 0.12 * dt;
+    S.pitch = Cesium.Math.clamp(S.pitch, -F5.maxPitch, F5.maxPitch);
+    // banking turns you (faster when slow, like a real aircraft)
+    S.turn = F5.turnK * Math.sin(S.bank) * Cesium.Math.clamp(22 / Math.max(S.v, 8), 0.6, 1.8);
+    S.heading += S.turn * dt;
 
-  // ---- speed: thrust − drag − gravity along the flight path
-  S.thrusting = thrustK && canJet; S.boosting = boost && canJet;
-  let T = canJet ? F5.idle : 0;
-  if (S.thrusting) T += F5.thrust;
-  if (S.boosting) T += F5.boost;
-  const k = F5.dragK + (brake ? F5.brakeK : 0);
-  S.v += (T - k * S.v * S.v - F5.g * Math.sin(S.pitch)) * dt;
-  S.v = Cesium.Math.clamp(S.v, 0, F5.maxV);
-  S.fuel = Math.max(0, S.fuel - (F5.drainBase + (S.thrusting ? F5.drainThrust : 0) + (S.boosting ? F5.drainBoost : 0)) * dt);
-  // velocity: along the nose, plus a sink that grows as you slow below cruise
-  const sink = Math.max(0, 14 - S.v) * 0.35;
-  const hv = S.v * Math.cos(S.pitch);
-  S.vz = S.v * Math.sin(S.pitch) - sink;
+    // ---- speed: thrust − drag − gravity along the flight path
+    S.thrusting = thrustK && canJet; S.boosting = boost && canJet;
+    let T = canJet ? F5.idle : 0;
+    if (S.thrusting) T += F5.thrust;
+    if (S.boosting) T += F5.boost;
+    const k = F5.dragK + (brake ? F5.brakeK : 0);
+    S.v += (T - k * S.v * S.v - F5.g * Math.sin(S.pitch)) * dt;
+    S.v = Cesium.Math.clamp(S.v, 0, F5.maxV);
+    S.fuel = Math.max(0, S.fuel - (F5.drainBase + (S.thrusting ? F5.drainThrust : 0) + (S.boosting ? F5.drainBoost : 0)) * dt);
+    // velocity: along the nose, plus a sink that grows as you slow below cruise
+    const sink = Math.max(0, 14 - S.v) * 0.35;
+    S.vz = S.v * Math.sin(S.pitch) - sink;
 
+  hv = S.v * Math.cos(S.pitch);
+  }
   const [nl, na] = offsetLL(S.lon, S.lat, Math.sin(S.heading) * hv * dt, Math.cos(S.heading) * hv * dt);
   const nh = S.h + S.vz * dt;
   let g;
@@ -839,7 +898,8 @@ function takeOff(v, pitch) {
 }
 function land(g, hs) {
   const impact = -S.vz;
-  S.h = g; S.vz = 0; S.grounded = true; S.thrusting = false; S.boosting = false;
+  S.h = g; S.vz = 0; S.grounded = true; S.thrusting = false; S.boosting = false; S.hover = false;
+  const pad = padAt(S.lon, S.lat, g);
   if (S.trick && S.trick.name !== "ledge") {
     const prog = S.trick.t / S.trick.dur, n = S.trick.name; S.trick = null;
     if (prog > 0.72) awardTrick(n); else { flash("Sketchy landing!"); S.combo = 0; }
@@ -847,7 +907,8 @@ function land(g, hs) {
   // parkour landings: fast → roll, medium → slide, slow → stick it
   if (hs > 16 || impact > 9) { startTrick("roll"); S.v = Math.min(hs, 20) * 0.5; }
   else if (hs > 6) { startTrick("slide"); S.v = hs * 0.8; }
-  else { S.v = 0; if (S.combo === 0) flash("Clean landing"); }
+  else { S.v = 0; if (S.combo === 0 && !pad) flash("Clean landing"); }
+  if (pad) collect(pad);
   sfx.thud(Math.min(1, impact / 12) * 0.6);
 }
 
@@ -861,6 +922,12 @@ function pose(now) {
   const p = { rots: [], legL: run * 0.75, legR: -run * 0.75, armL: -run * 0.65, armR: run * 0.65, spread: 0 };
   if (S.mode === "intro" || S.mode === "ready") {           // crouched on the ledge
     p.rots.push(["y", 0.35, [0, 0, 0]]); Object.assign(p, { legL: -0.9, legR: 0.35, armL: -0.2, armR: 0.5 });
+    return p;
+  }
+  if (!S.grounded && S.hover) {                             // hovering upright on the jets
+    const w = Math.sin(now * 0.004) * 0.08;
+    p.rots.push(["y", 0.15 + S.v * 0.05, COM]); p.rots.push(["x", S.bank, COM]);
+    Object.assign(p, { legL: 0.12 + w, legR: -0.1 - w, armL: -0.25, armR: -0.25, spread: 0.45 });
     return p;
   }
   if (!S.grounded) {
@@ -945,19 +1012,21 @@ function updateRunner(dt, now) {
   return F;
 }
 // chase camera: sits behind the flight path, follows pitch a little, rolls with the bank
-let camRoll = 0, camPitchSm = 0;
+let camRoll = 0, camPitchSm = 0, camBoost = 0;
 function updateCamera(F, dt, now) {
   if (now - lastDrag > 1500) camYaw += angDiff(camYaw, S.heading) * Math.min(1, dt * 3);
-  const flying = !S.grounded && S.mode === "play";
+  const flying = !S.grounded && !S.hover && S.mode === "play";
+  const landingCam = S.mode === "play" && (S.hover || S.grounded);
+  camBoost += ((landingCam ? 1 : 0) - camBoost) * Math.min(1, dt * 2);
   camPitchSm += ((flying ? S.pitch * 0.55 : 0) - camPitchSm) * Math.min(1, dt * 3);
   camRoll += ((flying ? S.bank * 0.45 : 0) - camRoll) * Math.min(1, dt * 3);
   const cyS = Math.sin(camYaw), cyC = Math.cos(camYaw);
   const cfH = comb(new C3(), C3.ZERO, F.n, cyC, F.e, cyS);
   const cp = Math.cos(camPitchSm), sp = Math.sin(camPitchSm);
   const cf = comb(new C3(), C3.ZERO, cfH, cp, F.u, sp);   // follow-direction incl. pitch
-  const dist = P.camDist * camZoom * (flying ? 1 + Math.min(0.35, S.v / 120) : 1);
+  const dist = P.camDist * camZoom * (flying ? 1 + Math.min(0.35, S.v / 120) : 1) * (1 + 0.6 * camBoost);
   const target = comb(new C3(), F.p, F.u, flying ? 0.9 : P.camHeight);
-  const elev = camPitch;
+  const elev = Math.min(1.35, camPitch + 0.55 * camBoost);   // look down from above when hovering / landed
   const desired = comb(new C3(), target, cf, -Math.cos(elev) * dist, F.u, Math.sin(elev) * dist);
   if (++camFrame % 3 === 0) {
     const c = Cesium.Cartographic.fromCartesian(desired);
@@ -997,13 +1066,13 @@ function updateHUD(dt) {
   $("hSpd").textContent = Math.round(S.v * 3.6) + " km/h";
   if (nearest) {
     $("arrow").style.transform = "rotate(" + angDiff(S.heading, nearest.bearing) + "rad)";
-    $("hNear").textContent = "Orb " + Math.round(nearest.d) + " m";
-  } else $("hNear").textContent = "Searching for orbs…";
+    $("hNear").textContent = "Next pad " + Math.round(nearest.d) + " m";
+  } else $("hNear").textContent = "Looking for landing pads…";
   const st = $("status");
   const warn = (S.mode === "play" && !S.grounded && isFinite(S.agl) && S.agl < 15) || S.fuel < 15;
   st.textContent = S.mode === "over" ? "CRASHED" : S.mode !== "play" ? "ON THE LEDGE"
     : S.trick ? TRICKS[S.trick.name].label.toUpperCase()
-    : S.grounded ? "RESTING ON ROOF" : warn && S.agl < 15 ? "PULL UP!" : S.boosting ? "BOOST" : S.thrusting ? "JET THRUST" : S.v < F5.stall + 2 ? "STALL! DIVE" : "FLYING";
+    : S.grounded ? "LANDED · SPACE TO LAUNCH" : S.hover ? "HOVER · SPACE RISES" : warn && S.agl < 15 ? "PULL UP!" : S.boosting ? "BOOST" : S.thrusting ? "JET THRUST" : S.v < F5.stall + 2 ? "STALL! DIVE" : "FLYING";
   st.classList.toggle("warn", warn);
   if (fpsAcc > 0.5) {
     const fps = fpsN / fpsAcc; $("hFps").textContent = Math.round(fps); fpsAcc = 0; fpsN = 0;
@@ -1012,7 +1081,28 @@ function updateHUD(dt) {
 }
 
 // ------------------------------------------------------------------ main loop
-let lastT = performance.now();
+let lastT = performance.now(), sharpOn = false;
+const markEl = $("padMark");
+function updatePadMarker() {
+  if (!nearest || S.mode !== "play") { markEl.style.display = "none"; return; }
+  const o = nearest.o, cam = scene.camera;
+  const toPad = C3.subtract(o.pos, cam.position, new C3());
+  const inFront = C3.dot(toPad, cam.direction) > 0;
+  const sp = inFront ? scene.cartesianToCanvasCoordinates(o.pos) : undefined;
+  const W = innerWidth, H = innerHeight, m = 40;
+  let x, y, edge = false;
+  if (sp && sp.x > m && sp.x < W - m && sp.y > m && sp.y < H - m) { x = sp.x; y = sp.y; }
+  else {
+    // off screen: pin to the screen edge in the pad's direction
+    const rel = angDiff(scene.camera.heading, nearest.bearing);
+    x = W / 2 + Math.sin(rel) * (W / 2 - 70); y = H / 2 - Math.cos(rel) * (H / 2 - 70); edge = true;
+    markEl.querySelector(".a").style.transform = "rotate(" + rel + "rad)";
+  }
+  markEl.classList.toggle("edge", edge);
+  markEl.style.display = "block";
+  markEl.style.left = x + "px"; markEl.style.top = y + "px";
+  markEl.querySelector(".d").textContent = Math.round(Math.hypot(nearest.d, S.h - o.h)) + " m";
+}
 viewer.clock.onTick.addEventListener(() => {
   const now = performance.now();
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
@@ -1022,6 +1112,14 @@ viewer.clock.onTick.addEventListener(() => {
   const F = updateRunner(dt, now);
   if (S.mode !== "intro") updateCamera(F, dt, now);
   nearest = updateOrbs(now);
+  // landing detail: near the target pad, hovering or landed → max tile detail, no foveation
+  const sharp = S.mode === "play" && (S.hover || S.grounded || (nearest && nearest.d < 220 && S.agl < 120));
+  if (tileset && sharp !== sharpOn) {
+    sharpOn = sharp;
+    tileset.maximumScreenSpaceError = sharp ? 4 : (turbo ? 10 : 8);
+    tileset.foveatedScreenSpaceError = !sharp;
+  }
+  updatePadMarker();
   const want = S.mode === "intro" ? 1 : S.mode === "ready" ? 0.4 : 0;
   duskAmt += (want - duskAmt) * Math.min(1, dt * 1.5);
   dusk.enabled = duskAmt > 0.01;
@@ -1031,7 +1129,7 @@ viewer.clock.onTick.addEventListener(() => {
 });
 
 // ------------------------------------------------------------------ input
-const GAME_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "ShiftLeft", "ShiftRight", "KeyE", "KeyQ", "KeyF", "KeyC", "ControlLeft"]);
+const GAME_KEYS = new Set(["KeyB", "KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "ShiftLeft", "ShiftRight", "KeyE", "KeyQ", "KeyF", "KeyC", "ControlLeft"]);
 addEventListener("keydown", (e) => {
   sfx.unlock();
   if (GAME_KEYS.has(e.code)) { keys[e.code] = true; e.preventDefault(); }
